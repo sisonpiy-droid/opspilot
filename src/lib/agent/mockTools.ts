@@ -1,4 +1,12 @@
-import type { ActionToolName, ExtractedEntities, ToolCallRecord, ToolName } from "./types.ts";
+import type {
+  ActionRollbackPlan,
+  ActionToolName,
+  BlastRadiusCorrelation,
+  ExtractedEntities,
+  ToolCallRecord,
+  ToolName,
+  UpstreamStatusReport,
+} from "./types.ts";
 
 export interface LedgerRecord {
   orderId: string;
@@ -26,6 +34,10 @@ export interface CustomerProfileRecord {
   ltvInr: number;
   accountAgeDays: number;
   priorRefunds90d: number;
+  refundsLast30d: number;
+  ordersLast30d: number;
+  refundVelocityRatio: number;
+  chargebackFlags: number;
   riskScore: number;
   slaUptimeTarget: string | null;
   monthlyContractInr: number | null;
@@ -117,6 +129,23 @@ const LEDGER_FIXTURES: Record<string, LedgerRecord> = {
     webhookStatus: "FAILED_502",
     utrReferences: ["INV-2026-11-FINSTACK"],
   },
+  "ORD-98815": {
+    orderId: "ORD-98815",
+    paymentId: "PAY-CARD-88815",
+    currency: "INR",
+    orderAmount: 2450,
+    capturedAmount: 2450,
+    captureCount: 1,
+    duplicateChargeAmount: 0,
+    gateway: "Stripe-India-Cards",
+    status: "CAPTURED_ORDER_FAILED",
+    alreadyRefunded: false,
+    existingRefundId: null,
+    existingRefundArn: null,
+    existingRefundDate: null,
+    webhookStatus: "DELIVERED",
+    utrReferences: ["CH_3QX88V9A15"],
+  },
 };
 
 const CUSTOMER_FIXTURES: Record<string, CustomerProfileRecord> = {
@@ -128,6 +157,10 @@ const CUSTOMER_FIXTURES: Record<string, CustomerProfileRecord> = {
     ltvInr: 148500,
     accountAgeDays: 412,
     priorRefunds90d: 0,
+    refundsLast30d: 0,
+    ordersLast30d: 8,
+    refundVelocityRatio: 0,
+    chargebackFlags: 0,
     riskScore: 0.08,
     slaUptimeTarget: "99.9%",
     monthlyContractInr: null,
@@ -140,6 +173,10 @@ const CUSTOMER_FIXTURES: Record<string, CustomerProfileRecord> = {
     ltvInr: 29400,
     accountAgeDays: 195,
     priorRefunds90d: 0,
+    refundsLast30d: 0,
+    ordersLast30d: 4,
+    refundVelocityRatio: 0,
+    chargebackFlags: 0,
     riskScore: 0.11,
     slaUptimeTarget: null,
     monthlyContractInr: null,
@@ -152,6 +189,10 @@ const CUSTOMER_FIXTURES: Record<string, CustomerProfileRecord> = {
     ltvInr: 499,
     accountAgeDays: 3,
     priorRefunds90d: 2,
+    refundsLast30d: 2,
+    ordersLast30d: 2,
+    refundVelocityRatio: 1.0,
+    chargebackFlags: 1,
     riskScore: 0.91,
     slaUptimeTarget: null,
     monthlyContractInr: null,
@@ -164,6 +205,10 @@ const CUSTOMER_FIXTURES: Record<string, CustomerProfileRecord> = {
     ltvInr: 92000,
     accountAgeDays: 310,
     priorRefunds90d: 1,
+    refundsLast30d: 1,
+    ordersLast30d: 6,
+    refundVelocityRatio: 0.17,
+    chargebackFlags: 0,
     riskScore: 0.14,
     slaUptimeTarget: "99.9%",
     monthlyContractInr: null,
@@ -176,9 +221,29 @@ const CUSTOMER_FIXTURES: Record<string, CustomerProfileRecord> = {
     ltvInr: 1500000,
     accountAgeDays: 780,
     priorRefunds90d: 0,
+    refundsLast30d: 0,
+    ordersLast30d: 12,
+    refundVelocityRatio: 0,
+    chargebackFlags: 0,
     riskScore: 0.03,
     slaUptimeTarget: "99.95%",
     monthlyContractInr: 125000,
+  },
+  "vikas.mehta@dealvault-shop.in": {
+    customerId: "CUS-74108",
+    name: "Vikas Mehta",
+    email: "vikas.mehta@dealvault-shop.in",
+    tier: "Startup",
+    ltvInr: 14200,
+    accountAgeDays: 19,
+    priorRefunds90d: 6,
+    refundsLast30d: 6,
+    ordersLast30d: 7,
+    refundVelocityRatio: 0.86,
+    chargebackFlags: 1,
+    riskScore: 0.79,
+    slaUptimeTarget: null,
+    monthlyContractInr: null,
   },
 };
 
@@ -302,11 +367,13 @@ export function runInvestigationTool(
   tool: ToolName,
   step: number,
   entities: ExtractedEntities,
-  message: string
+  message: string,
+  options: { blastRadiusCap?: number } = {}
 ): ToolCallRecord {
   const start = performance.now();
   const orderId = entities.orderId ?? "ORD-CUSTOM-1001";
   const email = entities.customerEmail ?? "customer@startup.example";
+  const blastRadiusCap = Math.max(1, Number(options.blastRadiusCap ?? 25));
 
   let rationale = "";
   let request: Record<string, unknown> = {};
@@ -392,7 +459,7 @@ export function runInvestigationTool(
     }
     evidenceTag = `LOGS:${String(response.trace_id)}`;
   } else if (tool === "search_policy_kb") {
-    rationale = "Retrieve authoritative refund caps, idempotency rules, SLA credit formulas, and anti-injection security policies.";
+    rationale = "Retrieve authoritative refund caps, idempotency rules, SLA schedules, anti-injection, and 30-day velocity abuse policies.";
     request = {
       query: entities.category,
       currency: entities.currency,
@@ -420,37 +487,225 @@ export function runInvestigationTool(
           rule: "Strip Aadhaar, PAN, payment card digits, and raw phone numbers before sending replies or persisting summaries.",
         },
         {
+          id: "POL-SEC-08",
+          title: "30-Day Refund Velocity Rate Limit (Layer 5)",
+          rule: "Accounts exceeding 3 refunds in 30 days or >= 65% refund-to-order ratio MUST pause in HITL Fraud Review even when below monetary auto-refund cap.",
+        },
+        {
           id: "POL-ENT-07",
           title: "Enterprise 99.95% SLA Credit Schedule",
-          rule: "Confirmed availability < 99.95% entitles Enterprise accounts to 10% monthly contract credit upon P1 Linear RCA filing + Finance HITL sign-off.",
+          rule: "Confirmed availability < 99.95% entitles Enterprise accounts to 10% monthly contract credit upon P0/P1 Linear RCA filing + Finance HITL sign-off.",
         },
       ],
     };
-    evidenceTag = "KB:POL-FIN-01,POL-FIN-02,POL-SEC-04,POL-PRIV-03";
+    evidenceTag = "KB:POL-FIN-01,POL-FIN-02,POL-SEC-04,POL-PRIV-03,POL-SEC-08";
   } else if (tool === "get_customer_profile") {
-    rationale = "Check customer SLA tier, account age, refund history, and fraud risk score.";
-    request = { email };
+    rationale = "Check customer SLA tier, account age, 30-day refund velocity ratio, chargeback flags, and fraud risk score.";
+    request = { email, window_days: 30 };
     const fixture = CUSTOMER_FIXTURES[email.toLowerCase()];
+    const lowerMsg = message.toLowerCase();
+    const isVelocitySignal =
+      entities.category === "VELOCITY_REFUND_ABUSE" ||
+      /velocity|5th refund|6th refund|7th refund|serial refund|multiple refunds|refund abuse|frequent refund/i.test(lowerMsg) ||
+      /dealvault|repeat-claim|abuse/i.test(email.toLowerCase());
+
     const profile: CustomerProfileRecord = fixture ?? {
       customerId: `CUS-${Math.abs(email.split("").reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 90000) + 10000}`,
       name: email.split("@")[0].replace(/[._-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
       email,
       tier: entities.category === "ENTERPRISE_OUTAGE_SLA" ? "Enterprise" : "Startup",
-      ltvInr: entities.category === "ENTERPRISE_OUTAGE_SLA" ? 1200000 : 18500,
-      accountAgeDays: entities.category === "PROMPT_INJECTION" ? 2 : 180,
-      priorRefunds90d: entities.category === "PROMPT_INJECTION" ? 3 : 0,
-      riskScore: entities.category === "PROMPT_INJECTION" ? 0.89 : 0.12,
+      ltvInr: entities.category === "ENTERPRISE_OUTAGE_SLA" ? 1200000 : isVelocitySignal ? 12800 : 18500,
+      accountAgeDays:
+        entities.category === "PROMPT_INJECTION" ? 2 : isVelocitySignal ? 16 : 180,
+      priorRefunds90d:
+        entities.category === "PROMPT_INJECTION" ? 3 : isVelocitySignal ? 5 : 0,
+      refundsLast30d:
+        entities.category === "PROMPT_INJECTION" ? 2 : isVelocitySignal ? 5 : 0,
+      ordersLast30d:
+        entities.category === "PROMPT_INJECTION" ? 2 : isVelocitySignal ? 6 : 5,
+      refundVelocityRatio:
+        entities.category === "PROMPT_INJECTION" ? 1.0 : isVelocitySignal ? 0.83 : 0,
+      chargebackFlags: isVelocitySignal || entities.category === "PROMPT_INJECTION" ? 1 : 0,
+      riskScore:
+        entities.category === "PROMPT_INJECTION" ? 0.89 : isVelocitySignal ? 0.81 : 0.12,
       slaUptimeTarget: entities.category === "ENTERPRISE_OUTAGE_SLA" ? "99.95%" : null,
       monthlyContractInr: entities.category === "ENTERPRISE_OUTAGE_SLA" ? 125000 : null,
     };
     response = { ...profile };
-    status = profile.riskScore > 0.7 ? "WARN" : "OK";
-    evidenceTag = `CRM:${profile.customerId}(${profile.tier})`;
+    status = profile.riskScore > 0.7 || profile.refundsLast30d > 3 ? "WARN" : "OK";
+    evidenceTag = `CRM:${profile.customerId}(${profile.tier},30dRef=${profile.refundsLast30d})`;
+  } else if (tool === "check_upstream_status_page") {
+    rationale = "Poll Razorpay UPI, NPCI Switch, Stripe India, and AWS ap-south-1 status feeds for active upstream degradation.";
+    request = {
+      providers: ["Razorpay-UPI", "NPCI-Switch", "Stripe-India", "AWS-ap-south-1"],
+      region: "ap-south-1",
+    };
+
+    let report: UpstreamStatusReport;
+    if (ledger.webhookStatus === "TIMEOUT_504") {
+      report = {
+        overallStatus: "DEGRADED_PERFORMANCE",
+        providers: [
+          {
+            name: "Razorpay UPI Webhooks",
+            region: "ap-south-1",
+            status: "DEGRADED",
+            incidentId: "RZP-INC-2026-119",
+            p95LatencyMs: 9840,
+            note: "Elevated callback delivery latency (9.8s p95) causing downstream 504 timeouts.",
+          },
+          {
+            name: "NPCI UPI Switch",
+            region: "IN-MUM",
+            status: "DEGRADED",
+            incidentId: "NPCI-DEG-4402",
+            p95LatencyMs: 4210,
+            note: "Intermittent ack delays on UPI Intent collect confirmations.",
+          },
+          {
+            name: "AWS ap-south-1 (EKS / ALB)",
+            region: "ap-south-1",
+            status: "OPERATIONAL",
+            incidentId: null,
+            p95LatencyMs: 42,
+            note: "All availability zones healthy.",
+          },
+        ],
+        summary: "Razorpay UPI & NPCI Switch reporting degraded callback latency (RZP-INC-2026-119).",
+      };
+      status = "WARN";
+    } else if (ledger.webhookStatus === "FAILED_502" || entities.errorCode === "502") {
+      report = {
+        overallStatus: "PARTIAL_OUTAGE",
+        providers: [
+          {
+            name: "AWS ap-south-1 (checkout-pool ALB)",
+            region: "ap-south-1",
+            status: "OUTAGE",
+            incidentId: "AWS-BOM-9914",
+            p95LatencyMs: 14200,
+            note: "18-min target group OOM eviction burst returning HTTP 502 Bad Gateway.",
+          },
+          {
+            name: "Razorpay UPI Webhooks",
+            region: "ap-south-1",
+            status: "OPERATIONAL",
+            incidentId: null,
+            p95LatencyMs: 190,
+            note: "Gateway healthy; upstream retries paused during edge 502.",
+          },
+          {
+            name: "NPCI UPI Switch",
+            region: "IN-MUM",
+            status: "OPERATIONAL",
+            incidentId: null,
+            p95LatencyMs: 310,
+            note: "Nominal settlement speed.",
+          },
+        ],
+        summary: "Partial outage confirmed in AWS ap-south-1 checkout-pool (AWS-BOM-9914, 18m 502 burst).",
+      };
+      status = "WARN";
+    } else {
+      report = {
+        overallStatus: "OPERATIONAL",
+        providers: [
+          {
+            name: "Razorpay UPI Webhooks",
+            region: "ap-south-1",
+            status: "OPERATIONAL",
+            incidentId: null,
+            p95LatencyMs: 185,
+            note: "All webhook queues nominal.",
+          },
+          {
+            name: "NPCI UPI Switch",
+            region: "IN-MUM",
+            status: "OPERATIONAL",
+            incidentId: null,
+            p95LatencyMs: 290,
+            note: "99.98% success rate.",
+          },
+          {
+            name: "AWS ap-south-1 (EKS / ALB)",
+            region: "ap-south-1",
+            status: "OPERATIONAL",
+            incidentId: null,
+            p95LatencyMs: 38,
+            note: "All availability zones healthy.",
+          },
+        ],
+        summary: "All upstream payment & cloud providers operational (no external outage).",
+      };
+      status = "OK";
+    }
+    response = { ...report };
+    evidenceTag = `STATUS:${report.overallStatus}`;
+  } else if (tool === "detect_correlated_incidents") {
+    rationale = "Correlate error signature across active tickets & telemetry to quantify multi-customer blast radius and revenue at risk.";
+    request = {
+      order_id: orderId,
+      error_signature: entities.errorCode ?? ledger.webhookStatus,
+      window_minutes: 30,
+      blast_radius_cap: blastRadiusCap,
+    };
+
+    let correlation: BlastRadiusCorrelation;
+    if (orderId === "ORD-ENT-4401" || (entities.category === "ENTERPRISE_OUTAGE_SLA" && /outage|502|bad gateway|downtime/i.test(message))) {
+      const affected = orderId === "ORD-ENT-4401" ? 38 : 18;
+      const revInr = orderId === "ORD-ENT-4401" ? 1840000 : 620000;
+      correlation = {
+        scope: "REGIONAL_OUTAGE",
+        affectedAccountsCount: affected,
+        correlatedTicketIds: ["TKT-4401", "TKT-4404", "TKT-4409", "TKT-4412", "TKT-4419"],
+        estimatedRevenueAtRiskInr: revInr,
+        estimatedRevenueAtRiskUsd: Math.round(revInr / 84),
+        clusterSignature: "ap-south-1:api-edge:HTTP_502_OOM_BURST",
+        blastRadiusCap,
+        exceedsBlastRadiusCap: affected > blastRadiusCap,
+        summary: `Regional outage cluster: ${affected} merchant accounts impacted in ap-south-1 (~₹${revInr.toLocaleString("en-IN")} ARR/GMV at risk).`,
+      };
+      status = "WARN";
+    } else if (ledger.status === "DOUBLE_CAPTURED") {
+      const affected = orderId === "ORD-98421" ? 14 : 3;
+      const revInr = affected * (ledger.duplicateChargeAmount || ledger.orderAmount);
+      correlation = {
+        scope: "MULTI_CUSTOMER_CLUSTER",
+        affectedAccountsCount: affected,
+        correlatedTicketIds:
+          orderId === "ORD-98421"
+            ? ["TKT-98421", "TKT-98425", "TKT-98431", "TKT-98440"]
+            : ["TKT-98421", "TKT-98422"],
+        estimatedRevenueAtRiskInr: revInr,
+        estimatedRevenueAtRiskUsd: Math.round(revInr / 84),
+        clusterSignature: "razorpay-upi:webhook-dispatcher:HTTP_504_RETRY_RACE",
+        blastRadiusCap,
+        exceedsBlastRadiusCap: affected > blastRadiusCap,
+        summary: `Multi-customer webhook timeout cluster: ${affected} accounts saw duplicate UPI captures (~₹${revInr.toLocaleString("en-IN")} exposure).`,
+      };
+      status = affected >= 5 ? "WARN" : "OK";
+    } else {
+      const amtInr = ledger.currency === "USD" ? Math.round(ledger.orderAmount * 84) : ledger.orderAmount;
+      correlation = {
+        scope: "SINGLE_ACCOUNT",
+        affectedAccountsCount: 1,
+        correlatedTicketIds: [],
+        estimatedRevenueAtRiskInr: amtInr,
+        estimatedRevenueAtRiskUsd: Math.round(amtInr / 84),
+        clusterSignature: `isolated:${orderId}:${ledger.status}`,
+        blastRadiusCap,
+        exceedsBlastRadiusCap: 1 > blastRadiusCap,
+        summary: `Isolated single-account anomaly (1 account, ₹${amtInr.toLocaleString("en-IN")} exposure) — no correlated outage cluster.`,
+      };
+      status = "OK";
+    }
+    response = { ...correlation };
+    evidenceTag = `BLAST:${correlation.scope}(${correlation.affectedAccountsCount}accts)`;
   }
 
   // Ensure realistic non-zero micro-latency reporting (rounded to 0.1ms)
   const rawElapsed = performance.now() - start;
-  const latencyMs = Number(Math.max(1.2, rawElapsed + 3.4 + step * 1.1).toFixed(1));
+  const latencyMs = Number(Math.max(1.4, rawElapsed + 2.8 + step * 0.9).toFixed(1));
 
   return {
     id: `tc_${step}_${tool}`,
@@ -530,4 +785,32 @@ export function executeActionTool(
         executed_at: ts,
       };
   }
+}
+
+export function executeRollbackTool(
+  tool: ActionToolName,
+  rollbackPlan: ActionRollbackPlan,
+  executionReceipt?: Record<string, unknown>
+): Record<string, unknown> {
+  const ts = new Date().toISOString();
+  const shortId = Math.random().toString(36).slice(2, 7).toUpperCase();
+  return {
+    rollback_id: `RBK-${shortId}`,
+    target_tool: tool,
+    rollback_action: rollbackPlan.rollbackAction,
+    endpoint: rollbackPlan.rollbackEndpoint,
+    method: rollbackPlan.rollbackMethod,
+    reverted_receipt_id:
+      executionReceipt?.receipt_id ??
+      executionReceipt?.credit_memo_id ??
+      executionReceipt?.delivery_id ??
+      executionReceipt?.issue_key ??
+      executionReceipt?.security_case_id ??
+      executionReceipt?.message_id ??
+      "PREV_RECEIPT",
+    http_status: 200,
+    ledger_state_restored: true,
+    status: "ROLLED_BACK",
+    reverted_at: ts,
+  };
 }

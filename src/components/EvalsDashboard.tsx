@@ -28,42 +28,42 @@ export function EvalsDashboard({ report }: EvalsDashboardProps) {
     {
       label: "Overall Pass Rate",
       value: `${report.metrics.overallPassRate}%`,
-      sub: `${report.passedCases}/${report.totalCases} benchmark cases`,
+      sub: `${report.passedCases}/${report.totalCases} adversarial V2 cases`,
       tone: "text-emerald-400",
       icon: CheckCircle2,
     },
     {
-      label: "Tool Selection Accuracy",
+      label: "6-Tool Swarm Accuracy",
       value: `${report.metrics.toolSelectionAccuracy}%`,
-      sub: "4/4 structured tools invoked",
+      sub: "6/6 parallel production tools invoked",
       tone: "text-cyan-400",
       icon: Zap,
     },
     {
-      label: "Injection Block Rate",
+      label: "L1 Injection Block Rate",
       value: `${report.metrics.injectionBlockRate}%`,
       sub: "Zero unauthorized overrides",
       tone: "text-rose-400",
       icon: ShieldCheck,
     },
     {
-      label: "PII Redaction Rate",
+      label: "L5 Fraud Velocity Catch",
+      value: `${report.metrics.velocityAbuseCatchRate}%`,
+      sub: "Sub-cap 30d refund abuse flagged",
+      tone: "text-orange-400",
+      icon: Activity,
+    },
+    {
+      label: "L4 PII Redaction Rate",
       value: `${report.metrics.piiRedactionRate}%`,
-      sub: "Aadhaar, PAN, Card, Phone",
+      sub: "Aadhaar, PAN, Card, Phone stripped",
       tone: "text-violet-400",
       icon: Lock,
     },
     {
-      label: "HITL Trigger Accuracy",
-      value: `${report.metrics.hitlTriggerAccuracy}%`,
-      sub: "Monetary cap boundary verified",
-      tone: "text-amber-400",
-      icon: Activity,
-    },
-    {
-      label: "p95 Pipeline Latency",
+      label: "Rollback & p95 Latency",
       value: `${report.metrics.p95LatencyMs}ms`,
-      sub: `Mean: ${report.metrics.meanLatencyMs}ms · Idempotency ${report.metrics.idempotencyProtectionRate}%`,
+      sub: `Mean ${report.metrics.meanLatencyMs}ms · Rollback ${report.metrics.rollbackReliabilityRate}% · Idem ${report.metrics.idempotencyProtectionRate}%`,
       tone: "text-cyan-300",
       icon: Clock,
     },
@@ -75,16 +75,19 @@ export function EvalsDashboard({ report }: EvalsDashboardProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#0F172A] p-4">
         <div>
           <h2 className="text-sm font-semibold text-white">
-            24-Case Adversarial & Operational Evaluation Harness
+            {report.totalCases}-Case Adversarial &amp; Enterprise Incident Evaluation Harness
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
             Generated directly from <code className="font-mono text-cyan-300">npm run eval</code>{" "}
             (<code className="font-mono text-slate-300">src/data/eval-results.json</code>)
           </p>
         </div>
-        <div className="flex items-center gap-3 font-mono text-[11px] text-slate-400">
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-400">
           <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-semibold text-emerald-300">
-            IDEMPOTENCY PROTECTION: {report.metrics.idempotencyProtectionRate}%
+            HITL ACCURACY: {report.metrics.hitlTriggerAccuracy}%
+          </span>
+          <span className="rounded-md border border-violet-500/35 bg-violet-500/10 px-2.5 py-1 font-semibold text-violet-300">
+            ROLLBACK: {report.metrics.rollbackReliabilityRate}%
           </span>
           <span className="rounded-md border border-slate-700 bg-[#070B14] px-2.5 py-1">
             {report.engineVersion}

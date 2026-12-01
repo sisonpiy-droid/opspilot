@@ -75,9 +75,9 @@ export function ByokModal({
               <ShieldCheck className="h-3.5 w-3.5" />
               Defense-in-Depth Guarantee
             </div>
-            Regardless of engine mode, all 4 safety guardrails (Prompt-Injection Defense,
-            Idempotency Check, Monetary HITL Gate, and PII Redaction) execute deterministically in
-            backend code.
+            Regardless of engine mode, all 5 safety guardrail layers (Prompt-Injection Defense,
+            Idempotency Check, Monetary/Blast-Radius HITL Gate, PII Redaction, and Layer 5 Fraud
+            Velocity Rate Limit) execute deterministically in backend code.
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">

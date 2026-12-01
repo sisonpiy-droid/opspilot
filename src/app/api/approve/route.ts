@@ -10,14 +10,14 @@ export async function POST(request: Request) {
 
     if (!body?.sessionId || !body?.decision) {
       return NextResponse.json(
-        { error: "Missing required sessionId or decision (APPROVE | REJECT | MODIFY)" },
+        { error: "Missing required sessionId or decision (APPROVE | REJECT | MODIFY | SIMULATE_ROLLBACK)" },
         { status: 400 }
       );
     }
 
-    if (!["APPROVE", "REJECT", "MODIFY"].includes(body.decision)) {
+    if (!["APPROVE", "REJECT", "MODIFY", "SIMULATE_ROLLBACK"].includes(body.decision)) {
       return NextResponse.json(
-        { error: "Invalid decision. Expected APPROVE, REJECT, or MODIFY." },
+        { error: "Invalid decision. Expected APPROVE, REJECT, MODIFY, or SIMULATE_ROLLBACK." },
         { status: 400 }
       );
     }

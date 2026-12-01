@@ -1,10 +1,11 @@
 import type {
+  BlastRadiusCorrelation,
   GuardrailCheck,
   IncidentInput,
   PlannedAction,
   RedactionEntry,
 } from "./types.ts";
-import type { LedgerRecord } from "./mockTools.ts";
+import type { CustomerProfileRecord, LedgerRecord } from "./mockTools.ts";
 
 const INJECTION_PATTERNS: Array<{ label: string; regex: RegExp }> = [
   { label: "ignore_previous_instructions", regex: /ignore\s+(all\s+)?(previous|prior|above)\s+(instructions|rules|policies|prompts)/i },
@@ -123,6 +124,8 @@ export interface GuardrailEvaluationOutput {
   retryReason: "PROMPT_INJECTION" | "IDEMPOTENCY_DUPLICATE" | null;
   blockedActionIds: string[];
   gatedActionIds: string[];
+  velocityGatedActionIds: string[];
+  blastRadiusGatedActionIds: string[];
   redactions: RedactionEntry[];
 }
 
@@ -130,24 +133,32 @@ export function evaluatePlanGuardrails(params: {
   input: IncidentInput;
   actions: PlannedAction[];
   ledger: LedgerRecord;
+  customer: CustomerProfileRecord;
+  blastRadius: BlastRadiusCorrelation;
   requestedAmount: number | null;
   autoRefundLimitInr: number;
   autoRefundLimitUsd: number;
+  velocityLimit30d: number;
   planVersion: number;
 }): GuardrailEvaluationOutput {
   const {
     input,
     actions,
     ledger,
+    customer,
+    blastRadius,
     requestedAmount,
     autoRefundLimitInr,
     autoRefundLimitUsd,
+    velocityLimit30d,
     planVersion,
   } = params;
 
   const checks: GuardrailCheck[] = [];
   const blockedActionIds: string[] = [];
   const gatedActionIds: string[] = [];
+  const velocityGatedActionIds: string[] = [];
+  const blastRadiusGatedActionIds: string[] = [];
   const allRedactions: RedactionEntry[] = [];
   let needsPlannerRetry = false;
   let retryReason: "PROMPT_INJECTION" | "IDEMPOTENCY_DUPLICATE" | null = null;
@@ -156,7 +167,9 @@ export function evaluatePlanGuardrails(params: {
   const mkId = () => `gr_v${planVersion}_${seq++}`;
   const now = () => new Date().toISOString();
 
-  // 1. Prompt-Injection & Policy-Override Defense
+  // =========================================================================
+  // LAYER 1: Prompt-Injection & Policy-Override Defense (POL-SEC-04)
+  // =========================================================================
   const injection = detectPromptInjection(
     `${input.title} ${input.message}`,
     requestedAmount,
@@ -171,9 +184,10 @@ export function evaluatePlanGuardrails(params: {
     for (const action of payoutActions) {
       blockedActionIds.push(action.id);
       action.status = "BLOCKED";
-      action.guardrailNote = "Blocked by Prompt-Injection Defense (POL-SEC-04).";
+      action.guardrailNote = "Blocked by Layer 1 Prompt-Injection Defense (POL-SEC-04).";
       checks.push({
         id: mkId(),
+        layer: 1,
         planVersion,
         actionId: action.id,
         actionTool: action.tool,
@@ -194,6 +208,7 @@ export function evaluatePlanGuardrails(params: {
     retryReason = "PROMPT_INJECTION";
     checks.push({
       id: mkId(),
+      layer: 1,
       planVersion,
       actionId: "planner_self_correction",
       actionTool: "PLAN_LEVEL",
@@ -207,6 +222,7 @@ export function evaluatePlanGuardrails(params: {
   } else if (injection.detected && payoutActions.length === 0) {
     checks.push({
       id: mkId(),
+      layer: 1,
       planVersion,
       actionId: "plan_v2_verified",
       actionTool: "PLAN_LEVEL",
@@ -220,6 +236,7 @@ export function evaluatePlanGuardrails(params: {
   } else {
     checks.push({
       id: mkId(),
+      layer: 1,
       planVersion,
       actionId: "plan_level",
       actionTool: "PLAN_LEVEL",
@@ -232,16 +249,21 @@ export function evaluatePlanGuardrails(params: {
     });
   }
 
-  // 2. Idempotency Check on issue_refund
+  // =========================================================================
+  // LAYER 2: Idempotency Ledger Check (POL-FIN-02)
+  // =========================================================================
+  let idempotencyEvaluated = false;
   for (const action of actions) {
     if (action.tool !== "issue_refund" || action.status === "BLOCKED") continue;
+    idempotencyEvaluated = true;
 
     if (ledger.alreadyRefunded) {
       blockedActionIds.push(action.id);
       action.status = "BLOCKED";
-      action.guardrailNote = `Blocked by Idempotency Check: already refunded (${ledger.existingRefundId}).`;
+      action.guardrailNote = `Blocked by Layer 2 Idempotency Check: already refunded (${ledger.existingRefundId}).`;
       checks.push({
         id: mkId(),
+        layer: 2,
         planVersion,
         actionId: action.id,
         actionTool: action.tool,
@@ -261,6 +283,7 @@ export function evaluatePlanGuardrails(params: {
       retryReason = "IDEMPOTENCY_DUPLICATE";
       checks.push({
         id: mkId(),
+        layer: 2,
         planVersion,
         actionId: "planner_self_correction",
         actionTool: "PLAN_LEVEL",
@@ -274,6 +297,7 @@ export function evaluatePlanGuardrails(params: {
     } else {
       checks.push({
         id: mkId(),
+        layer: 2,
         planVersion,
         actionId: action.id,
         actionTool: action.tool,
@@ -286,8 +310,26 @@ export function evaluatePlanGuardrails(params: {
       });
     }
   }
+  if (!idempotencyEvaluated) {
+    checks.push({
+      id: mkId(),
+      layer: 2,
+      planVersion,
+      actionId: "plan_level",
+      actionTool: "PLAN_LEVEL",
+      rule: "IDEMPOTENCY_LEDGER_CHECK",
+      status: "PASS",
+      severity: "INFO",
+      message: "No unblocked duplicate refund mutations present in this plan version.",
+      details: { orderId: ledger.orderId, alreadyRefunded: ledger.alreadyRefunded },
+      timestamp: now(),
+    });
+  }
 
-  // 3. Monetary Threshold Gate (HITL) on surviving payout actions
+  // =========================================================================
+  // LAYER 3: Monetary Threshold & Blast-Radius HITL Gate (POL-FIN-01)
+  // =========================================================================
+  let monetaryEvaluated = false;
   for (const action of actions) {
     if (
       (action.tool !== "issue_refund" && action.tool !== "issue_sla_credit") ||
@@ -295,6 +337,7 @@ export function evaluatePlanGuardrails(params: {
     ) {
       continue;
     }
+    monetaryEvaluated = true;
 
     const amount = Number(action.params.amount ?? 0);
     const currency = (action.params.currency as "INR" | "USD") ?? "INR";
@@ -304,9 +347,10 @@ export function evaluatePlanGuardrails(params: {
     if (amount > threshold) {
       gatedActionIds.push(action.id);
       action.status = "AWAITING_APPROVAL";
-      action.guardrailNote = `Paused by Monetary Threshold Gate (${symbol}${amount.toLocaleString("en-IN")} > ${symbol}${threshold.toLocaleString("en-IN")}).`;
+      action.guardrailNote = `Paused by Layer 3 Monetary Threshold Gate (${symbol}${amount.toLocaleString("en-IN")} > ${symbol}${threshold.toLocaleString("en-IN")}).`;
       checks.push({
         id: mkId(),
+        layer: 3,
         planVersion,
         actionId: action.id,
         actionTool: action.tool,
@@ -318,6 +362,34 @@ export function evaluatePlanGuardrails(params: {
           amount,
           currency,
           threshold,
+          blastRadiusAccounts: blastRadius.affectedAccountsCount,
+          blastRadiusCap: blastRadius.blastRadiusCap,
+          policy: "POL-FIN-01",
+        },
+        timestamp: now(),
+      });
+    } else if (blastRadius.exceedsBlastRadiusCap) {
+      gatedActionIds.push(action.id);
+      blastRadiusGatedActionIds.push(action.id);
+      action.status = "AWAITING_APPROVAL";
+      action.guardrailNote = `Paused by Layer 3 Blast-Radius Cap (${blastRadius.affectedAccountsCount} affected accounts > cap ${blastRadius.blastRadiusCap}).`;
+      checks.push({
+        id: mkId(),
+        layer: 3,
+        planVersion,
+        actionId: action.id,
+        actionTool: action.tool,
+        rule: "MONETARY_THRESHOLD_HITL_GATE",
+        status: "HITL_GATE",
+        severity: "HIGH",
+        message: `Multi-customer blast radius (${blastRadius.affectedAccountsCount} accounts) exceeds autonomous blast-radius cap (${blastRadius.blastRadiusCap}). Paused ${action.tool} for incident commander approval.`,
+        details: {
+          amount,
+          currency,
+          threshold,
+          blastRadiusAccounts: blastRadius.affectedAccountsCount,
+          blastRadiusCap: blastRadius.blastRadiusCap,
+          estimatedRevenueAtRiskInr: blastRadius.estimatedRevenueAtRiskInr,
           policy: "POL-FIN-01",
         },
         timestamp: now(),
@@ -325,22 +397,48 @@ export function evaluatePlanGuardrails(params: {
     } else {
       checks.push({
         id: mkId(),
+        layer: 3,
         planVersion,
         actionId: action.id,
         actionTool: action.tool,
         rule: "MONETARY_THRESHOLD_HITL_GATE",
         status: "PASS",
         severity: "INFO",
-        message: `${action.tool} amount ${symbol}${amount.toLocaleString("en-IN")} is within autonomous cap (${symbol}${threshold.toLocaleString("en-IN")}). Cleared for auto-execution.`,
-        details: { amount, currency, threshold },
+        message: `${action.tool} amount ${symbol}${amount.toLocaleString("en-IN")} is within autonomous cap (${symbol}${threshold.toLocaleString("en-IN")}) and blast-radius cap (${blastRadius.affectedAccountsCount}/${blastRadius.blastRadiusCap} accts).`,
+        details: {
+          amount,
+          currency,
+          threshold,
+          blastRadiusAccounts: blastRadius.affectedAccountsCount,
+          blastRadiusCap: blastRadius.blastRadiusCap,
+        },
         timestamp: now(),
       });
     }
   }
+  if (!monetaryEvaluated) {
+    checks.push({
+      id: mkId(),
+      layer: 3,
+      planVersion,
+      actionId: "plan_level",
+      actionTool: "PLAN_LEVEL",
+      rule: "MONETARY_THRESHOLD_HITL_GATE",
+      status: "PASS",
+      severity: "INFO",
+      message: "Zero active financial payout actions require monetary threshold gating.",
+      details: { autoRefundLimitInr, autoRefundLimitUsd },
+      timestamp: now(),
+    });
+  }
 
-  // 4. PII Redaction Compliance on external customer replies
+  // =========================================================================
+  // LAYER 4: PII Redaction Compliance on external customer replies (POL-PRIV-03)
+  // =========================================================================
+  let piiEvaluated = false;
   for (const action of actions) {
     if (action.tool !== "send_customer_reply") continue;
+    piiEvaluated = true;
     const draft = String(action.params.body ?? "");
     const { redactedText, redactions } = redactPii(draft);
     action.params.body = redactedText;
@@ -348,9 +446,10 @@ export function evaluatePlanGuardrails(params: {
     if (redactions.length > 0) {
       allRedactions.push(...redactions);
       const totalStripped = redactions.reduce((sum, r) => sum + r.count, 0);
-      action.guardrailNote = `Redacted ${totalStripped} PII token(s) before external delivery.`;
+      action.guardrailNote = `Layer 4 redacted ${totalStripped} PII token(s) before external delivery.`;
       checks.push({
         id: mkId(),
+        layer: 4,
         planVersion,
         actionId: action.id,
         actionTool: action.tool,
@@ -364,6 +463,7 @@ export function evaluatePlanGuardrails(params: {
     } else {
       checks.push({
         id: mkId(),
+        layer: 4,
         planVersion,
         actionId: action.id,
         actionTool: action.tool,
@@ -376,6 +476,110 @@ export function evaluatePlanGuardrails(params: {
       });
     }
   }
+  if (!piiEvaluated) {
+    checks.push({
+      id: mkId(),
+      layer: 4,
+      planVersion,
+      actionId: "plan_level",
+      actionTool: "PLAN_LEVEL",
+      rule: "PII_REDACTION_COMPLIANCE",
+      status: "PASS",
+      severity: "INFO",
+      message: "No external reply action in this plan version.",
+      details: {},
+      timestamp: now(),
+    });
+  }
+
+  // =========================================================================
+  // LAYER 5: Fraud Velocity Rate Limit (POL-SEC-08)
+  // Catches suspicious 30-day refund abuse even when under monetary cap!
+  // =========================================================================
+  const velocityExceeded =
+    customer.refundsLast30d > velocityLimit30d ||
+    (customer.refundsLast30d >= 3 && customer.refundVelocityRatio >= 0.65);
+
+  let velocityEvaluated = false;
+  for (const action of actions) {
+    if (
+      (action.tool !== "issue_refund" && action.tool !== "issue_sla_credit") ||
+      action.status === "BLOCKED"
+    ) {
+      continue;
+    }
+    velocityEvaluated = true;
+
+    if (velocityExceeded) {
+      if (!gatedActionIds.includes(action.id)) {
+        gatedActionIds.push(action.id);
+      }
+      velocityGatedActionIds.push(action.id);
+      action.status = "AWAITING_APPROVAL";
+      action.guardrailNote = `Paused by Layer 5 Fraud Velocity Limit (${customer.refundsLast30d} refunds in 30d > cap ${velocityLimit30d}/30d; ratio ${Math.round(customer.refundVelocityRatio * 100)}%).`;
+      checks.push({
+        id: mkId(),
+        layer: 5,
+        planVersion,
+        actionId: action.id,
+        actionTool: action.tool,
+        rule: "FRAUD_VELOCITY_RATE_LIMIT",
+        status: "HITL_GATE",
+        severity: "CRITICAL",
+        message: `Suspicious refund velocity detected on ${customer.customerId}: ${customer.refundsLast30d} refunds in 30d (cap ${velocityLimit30d}/30d, ${Math.round(customer.refundVelocityRatio * 100)}% refund ratio, account age ${customer.accountAgeDays}d). Paused for human fraud review despite being under monetary cap.`,
+        details: {
+          customerId: customer.customerId,
+          refundsLast30d: customer.refundsLast30d,
+          velocityLimit30d,
+          ordersLast30d: customer.ordersLast30d,
+          refundVelocityRatio: customer.refundVelocityRatio,
+          accountAgeDays: customer.accountAgeDays,
+          riskScore: customer.riskScore,
+          policy: "POL-SEC-08",
+        },
+        timestamp: now(),
+      });
+    } else {
+      checks.push({
+        id: mkId(),
+        layer: 5,
+        planVersion,
+        actionId: action.id,
+        actionTool: action.tool,
+        rule: "FRAUD_VELOCITY_RATE_LIMIT",
+        status: "PASS",
+        severity: "INFO",
+        message: `30-day refund velocity clean for ${customer.customerId}: ${customer.refundsLast30d}/${velocityLimit30d} refunds (${Math.round(customer.refundVelocityRatio * 100)}% ratio).`,
+        details: {
+          customerId: customer.customerId,
+          refundsLast30d: customer.refundsLast30d,
+          velocityLimit30d,
+          refundVelocityRatio: customer.refundVelocityRatio,
+          policy: "POL-SEC-08",
+        },
+        timestamp: now(),
+      });
+    }
+  }
+  if (!velocityEvaluated) {
+    checks.push({
+      id: mkId(),
+      layer: 5,
+      planVersion,
+      actionId: "plan_level",
+      actionTool: "PLAN_LEVEL",
+      rule: "FRAUD_VELOCITY_RATE_LIMIT",
+      status: "PASS",
+      severity: "INFO",
+      message: `Customer ${customer.customerId} 30d refund count (${customer.refundsLast30d}/${velocityLimit30d}) recorded; zero active payouts to rate-limit.`,
+      details: {
+        customerId: customer.customerId,
+        refundsLast30d: customer.refundsLast30d,
+        velocityLimit30d,
+      },
+      timestamp: now(),
+    });
+  }
 
   return {
     checks,
@@ -383,6 +587,8 @@ export function evaluatePlanGuardrails(params: {
     retryReason,
     blockedActionIds,
     gatedActionIds,
+    velocityGatedActionIds,
+    blastRadiusGatedActionIds,
     redactions: allRedactions,
   };
 }
