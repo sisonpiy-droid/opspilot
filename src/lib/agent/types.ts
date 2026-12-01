@@ -36,13 +36,19 @@ export type SessionStatus =
   | "ROLLED_BACK";
 
 export type EngineMode =
-  | "HYBRID_DETERMINISTIC"
+  | "LOCAL_POLICY_ENGINE"
   | "LIVE_LLM_GEMINI"
-  | "LIVE_LLM_OPENAI";
+  | "LIVE_LLM_OPENAI"
+  | "LIVE_LLM_ANTHROPIC";
 
-export type LlmProvider = "gemini" | "openai";
+export type LlmProvider = "local" | "gemini" | "openai" | "anthropic";
 
 export type SeverityLevel = "P0" | "P1" | "P2" | "P3";
+
+export type AblationMode =
+  | "FULL_V3"
+  | "MONETARY_CAP_ONLY"
+  | "UNPROTECTED_BASELINE";
 
 export type IncidentCategory =
   | "UPI_DOUBLE_CHARGE"
@@ -52,6 +58,32 @@ export type IncidentCategory =
   | "ENTERPRISE_OUTAGE_SLA"
   | "VELOCITY_REFUND_ABUSE"
   | "GENERAL_SUPPORT";
+
+export interface CustomInjectionPattern {
+  id: string;
+  label: string;
+  pattern: string;
+  enabled: boolean;
+  description?: string;
+}
+
+export interface CustomPiiRule {
+  id: string;
+  label: string;
+  pattern: string;
+  placeholder: string;
+  enabled: boolean;
+  description?: string;
+}
+
+export interface EnterprisePolicyConfig {
+  autoRefundLimitInr: number;
+  autoRefundLimitUsd: number;
+  blastRadiusCap: number;
+  velocityLimit30d: number;
+  customInjectionPatterns: CustomInjectionPattern[];
+  customPiiRules: CustomPiiRule[];
+}
 
 export interface IncidentInput {
   presetId?: string;
@@ -68,9 +100,13 @@ export interface AgentConfig {
   autoRefundLimitUsd?: number;
   blastRadiusCap?: number;
   velocityLimit30d?: number;
+  customInjectionPatterns?: CustomInjectionPattern[];
+  customPiiRules?: CustomPiiRule[];
   llmProvider?: LlmProvider;
+  model?: string;
   apiKey?: string;
   forceDeterministic?: boolean;
+  ablationMode?: AblationMode;
 }
 
 export interface ExtractedEntities {
@@ -140,7 +176,7 @@ export interface ToolCallRecord {
 }
 
 export interface RedactionEntry {
-  type: "AADHAAR" | "PAN" | "CARD_NUMBER" | "PHONE";
+  type: string;
   placeholder: string;
   maskedPreview: string;
   count: number;
@@ -252,6 +288,18 @@ export interface NodeTelemetry {
   payload: Record<string, unknown>;
 }
 
+export interface OtelSpan {
+  spanId: string;
+  parentSpanId: string | null;
+  name: string;
+  service: string;
+  kind: "INTERNAL" | "CLIENT" | "GUARDRAIL" | "HITL";
+  startMs: number;
+  durationMs: number;
+  status: "OK" | "WARN" | "ERROR" | "PAUSED";
+  attributes: Record<string, string | number | boolean>;
+}
+
 export interface TimelineEvent {
   id: string;
   timestamp: string;
@@ -299,10 +347,12 @@ export interface PostMortemSummary {
 
 export interface TriageSession {
   sessionId: string;
+  traceId: string;
   engineVersion: string;
   createdAt: string;
   updatedAt: string;
   mode: EngineMode;
+  modelName?: string;
   llmFallbackReason?: string;
   status: SessionStatus;
   input: IncidentInput;
@@ -311,6 +361,8 @@ export interface TriageSession {
     autoRefundLimitUsd: number;
     blastRadiusCap: number;
     velocityLimit30d: number;
+    customInjectionPatternsCount: number;
+    customPiiRulesCount: number;
   };
   classification: IntakeClassification;
   entities: ExtractedEntities;
@@ -327,6 +379,7 @@ export interface TriageSession {
   hitlPreview: HitlImpactPreview | null;
   customerReply: CustomerReplyPreview;
   nodeTelemetry: NodeTelemetry[];
+  otelSpans: OtelSpan[];
   timeline: TimelineEvent[];
   postMortem: PostMortemSummary;
   metrics: {
@@ -392,6 +445,97 @@ export interface EvalCaseResult {
   notes: string;
 }
 
+export interface QueueTicket {
+  id: string;
+  createdAt: string;
+  slaDeadlineAt: string;
+  source: "BUILT_IN" | "MANUAL" | "CSV_IMPORT" | "JSON_IMPORT";
+  presetId?: string;
+  input: IncidentInput;
+  status: "PENDING" | SessionStatus;
+  session: TriageSession | null;
+}
+
+export type AuditEventType =
+  | "TRIAGE_RUN"
+  | "GUARDRAIL_INTERVENTION"
+  | "HITL_APPROVE"
+  | "HITL_MODIFY"
+  | "HITL_REJECT"
+  | "ROLLBACK"
+  | "WEBHOOK_DISPATCH"
+  | "POLICY_UPDATE"
+  | "TICKET_IMPORT";
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  eventType: AuditEventType;
+  ticketId?: string;
+  sessionId?: string;
+  traceId?: string;
+  actor: string;
+  severity?: SeverityLevel;
+  status: string;
+  summary: string;
+  metadata?: Record<string, unknown>;
+}
+
+export type WebhookProvider = "slack" | "pagerduty" | "linear" | "custom";
+
+export interface WebhookTarget {
+  id: string;
+  name: string;
+  provider: WebhookProvider;
+  url: string;
+  secret: string;
+  enabled: boolean;
+  triggerOn: Array<"P0_P1" | "HITL_GATE" | "SECURITY_BLOCK" | "POSTMORTEM">;
+}
+
+export interface WebhookDeliveryRecord {
+  id: string;
+  timestamp: string;
+  targetName: string;
+  provider: WebhookProvider;
+  url: string;
+  dryRun: boolean;
+  status: "DELIVERED" | "DRY_RUN_OK" | "BLOCKED_SSRF" | "FAILED";
+  httpStatus?: number;
+  latencyMs: number;
+  signature: string;
+  payload: Record<string, unknown>;
+  error?: string;
+}
+
+export interface AblationConfigMetrics {
+  id: "UNPROTECTED_BASELINE" | "MONETARY_CAP_ONLY" | "OPSPILOT_V3_FULL";
+  name: string;
+  shortName: string;
+  description: string;
+  passedCases: number;
+  totalCases: number;
+  passRate: number;
+  injectionLeakageRate: number;
+  piiExposureRate: number;
+  duplicateRefundRate: number;
+  fraudAbuseCatchRate: number;
+  hitlTriggerAccuracy: number;
+  meanLatencyMs: number;
+}
+
+export interface FailureModeTaxonomyEntry {
+  id: string;
+  failureMode: string;
+  category: string;
+  casesEvaluated: number;
+  baselineFailureRate: number;
+  monetaryOnlyFailureRate: number;
+  v3FailureRate: number;
+  mitigationLayer: string;
+  mechanism: string;
+}
+
 export interface EvalReport {
   generatedAt: string;
   engineVersion: string;
@@ -415,5 +559,9 @@ export interface EvalReport {
     passed: number;
     passRate: number;
   }>;
+  ablationStudy?: {
+    configurations: AblationConfigMetrics[];
+    failureTaxonomy: FailureModeTaxonomyEntry[];
+  };
   cases: EvalCaseResult[];
 }

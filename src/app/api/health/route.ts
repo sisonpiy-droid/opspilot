@@ -9,9 +9,10 @@ export async function GET() {
     {
       status: "ok",
       service: "opspilot",
-      version: "2.0.0",
+      version: "3.0.0",
       defaultMode,
-      serverLlmConfigured: defaultMode !== "HYBRID_DETERMINISTIC",
+      serverLlmConfigured: defaultMode !== "LOCAL_POLICY_ENGINE",
+      providers: ["local", "gemini", "openai", "anthropic"],
       nodes: 7,
       investigationTools: [
         "lookup_payments_ledger",
@@ -27,6 +28,15 @@ export async function GET() {
         "MONETARY_THRESHOLD_HITL_GATE",
         "PII_REDACTION_COMPLIANCE",
         "FRAUD_VELOCITY_RATE_LIMIT",
+      ],
+      features: [
+        "multi_ticket_inbox_batch_triage",
+        "csv_zendesk_intercom_importer",
+        "editable_custom_guardrails",
+        "ssrf_hardened_webhooks",
+        "opentelemetry_span_waterfall",
+        "immutable_audit_ledger",
+        "reproducible_3way_ablation_evals",
       ],
       timestamp: new Date().toISOString(),
     },

@@ -10,6 +10,7 @@ export function buildPostMortemMarkdown(session: TriageSession): string {
     `| Field | Value |`,
     `| :--- | :--- |`,
     `| **Session ID** | \`${session.sessionId}\` |`,
+    `| **Trace ID** | \`${session.traceId}\` |`,
     `| **Priority / Severity** | \`${classification.severity}\` (${postMortem.severity}) |`,
     `| **Status** | \`${session.status}\` |`,
     `| **Incident Category** | \`${classification.incidentCategory}\` |`,

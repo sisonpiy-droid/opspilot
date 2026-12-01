@@ -1,9 +1,9 @@
 {
   "name": "opspilot",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "OpsPilot V2 — Deep Enterprise Incident Command & 5-Layer Self-Healing Agentic Loop",
+  "description": "OpsPilot V3 — Autonomous Support & Incident Operations Platform with Editable 5-Layer Guardrails, OpenTelemetry Tracing & Reproducible Ablation Evals",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

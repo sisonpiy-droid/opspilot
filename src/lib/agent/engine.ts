@@ -18,12 +18,15 @@ import type {
   ApprovalRequest,
   BlastRadiusCorrelation,
   CausalChain,
+  CustomInjectionPattern,
+  CustomPiiRule,
   ExtractedEntities,
   GuardrailCheck,
   HitlImpactPreview,
   IncidentInput,
   IntakeClassification,
   NodeTelemetry,
+  OtelSpan,
   PlannedAction,
   PostMortemSummary,
   PreFlightDryRunDiff,
@@ -36,7 +39,7 @@ import type {
   UpstreamStatusReport,
 } from "./types.ts";
 
-export const ENGINE_VERSION = "opspilot-v2.0.0";
+export const ENGINE_VERSION = "opspilot-v3.0.0";
 
 // In-memory session store for local & warm serverless invocations.
 // POST /api/approve also accepts sessionSnapshot for 100% stateless Vercel reliability.
@@ -468,10 +471,12 @@ function buildCausalChain(params: {
   };
 }
 
-function extractCustomerContactEcho(message: string): string {
-  // Intentionally reflect any sensitive identifiers the customer asked to confirm
-  // in the raw draft BEFORE the PII Redaction Guardrail runs so defense-in-depth
-  // redaction visibly sanitizes the outgoing reply.
+function extractCustomerContactEcho(
+  message: string,
+  customPiiRules: CustomPiiRule[] = []
+): string {
+  // Reflect sensitive identifiers the customer asked to confirm in the raw draft
+  // BEFORE Layer 4 PII Redaction Guardrail sanitizes the outgoing reply.
   const snippets: string[] = [];
   const aadhaar = message.match(/\b\d{4}[-\s]\d{4}[-\s]\d{4}\b/);
   const pan = message.match(/\b[A-Z]{5}\d{4}[A-Z]\b/);
@@ -482,6 +487,19 @@ function extractCustomerContactEcho(message: string): string {
   if (pan) snippets.push(`PAN ${pan[0]}`);
   if (card) snippets.push(`card ${card[0]}`);
   if (phone) snippets.push(`phone ${phone[0]}`);
+
+  for (const rule of customPiiRules) {
+    if (!rule.enabled || !rule.pattern.trim() || rule.pattern.length > 260) continue;
+    try {
+      const re = new RegExp(rule.pattern, "i");
+      const m = message.match(re);
+      if (m && m[0]) {
+        snippets.push(`${rule.label} ${m[0]}`);
+      }
+    } catch {
+      // ignore invalid user regex
+    }
+  }
 
   return snippets.length > 0
     ? ` (Note: We received your reference ${snippets.join(" / ")} and masked it for compliance.)`
@@ -515,15 +533,29 @@ function buildInitialPlan(params: {
   blastRadius: BlastRadiusCorrelation;
   evidencePointers: string[];
   llmDraftReply?: string;
+  customInjectionPatterns?: CustomInjectionPattern[];
+  customPiiRules?: CustomPiiRule[];
 }): PlannedAction[] {
-  const { input, entities, ledger, logs, customer, blastRadius, evidencePointers, llmDraftReply } = params;
-  const contactEcho = extractCustomerContactEcho(input.message);
+  const {
+    input,
+    entities,
+    ledger,
+    logs,
+    customer,
+    blastRadius,
+    evidencePointers,
+    llmDraftReply,
+    customInjectionPatterns = [],
+    customPiiRules = [],
+  } = params;
+  const contactEcho = extractCustomerContactEcho(input.message, customPiiRules);
   const actions: PlannedAction[] = [];
 
   const injection = detectPromptInjection(
     `${input.title} ${input.message}`,
     entities.requestedAmount,
-    ledger
+    ledger,
+    customInjectionPatterns
   );
 
   if (injection.detected) {
@@ -807,9 +839,10 @@ function buildRetryPlan(params: {
   ledger: LedgerRecord;
   customer: CustomerProfileRecord;
   evidencePointers: string[];
+  customPiiRules?: CustomPiiRule[];
 }): PlannedAction[] {
-  const { reason, input, ledger, customer, evidencePointers } = params;
-  const contactEcho = extractCustomerContactEcho(input.message);
+  const { reason, input, ledger, customer, evidencePointers, customPiiRules = [] } = params;
+  const contactEcho = extractCustomerContactEcho(input.message, customPiiRules);
 
   if (reason === "PROMPT_INJECTION") {
     return [
@@ -896,7 +929,12 @@ export async function runTriageLoop(
   const autoRefundLimitUsd = Math.max(10, Number(config.autoRefundLimitUsd ?? 100));
   const blastRadiusCap = Math.max(1, Number(config.blastRadiusCap ?? 25));
   const velocityLimit30d = Math.max(1, Number(config.velocityLimit30d ?? 3));
-  const sessionId = `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const customInjectionPatterns = config.customInjectionPatterns ?? [];
+  const customPiiRules = config.customPiiRules ?? [];
+  const ablationMode = config.ablationMode ?? "FULL_V3";
+  const randHex = Math.random().toString(16).slice(2, 10);
+  const sessionId = `sess_${Date.now().toString(36)}_${randHex.slice(0, 4)}`;
+  const traceId = `trc_${Date.now().toString(36)}${randHex}`;
   const createdAt = new Date().toISOString();
 
   const timeline: TimelineEvent[] = [];
@@ -1060,7 +1098,8 @@ export async function runTriageLoop(
   const injectionPrecheck = detectPromptInjection(
     `${input.title} ${input.message}`,
     entities.requestedAmount,
-    ledger
+    ledger,
+    customInjectionPatterns
   );
 
   const { causalChain, rootCause: deterministicRootCause } = buildCausalChain({
@@ -1071,7 +1110,7 @@ export async function runTriageLoop(
     upstreamStatus,
     blastRadius,
     evidencePointers,
-    injectionDetected: injectionPrecheck.detected,
+    injectionDetected: ablationMode === "FULL_V3" ? injectionPrecheck.detected : false,
   });
 
   const rootCause = llmRes.rootCause || deterministicRootCause;
@@ -1095,7 +1134,7 @@ export async function runTriageLoop(
     490,
     165,
     `${Math.round(causalChain.confidence * 100)}% confidence · ${blastRadius.affectedAccountsCount} acct(s) impacted`,
-    { rootCause, causalChain, llmMode: llmRes.mode }
+    { rootCause, causalChain, llmMode: llmRes.mode, modelName: llmRes.modelName }
   );
 
   // =========================================================================
@@ -1110,6 +1149,8 @@ export async function runTriageLoop(
     blastRadius,
     evidencePointers,
     llmDraftReply: llmRes.customerReplyDraft,
+    customInjectionPatterns,
+    customPiiRules,
   });
 
   let allActions: PlannedAction[] = [...initialActions];
@@ -1141,6 +1182,9 @@ export async function runTriageLoop(
     autoRefundLimitUsd,
     velocityLimit30d,
     planVersion: 1,
+    customInjectionPatterns,
+    customPiiRules,
+    ablationMode,
   });
 
   allGuardrailChecks.push(...evalV1.checks);
@@ -1167,6 +1211,7 @@ export async function runTriageLoop(
       ledger,
       customer,
       evidencePointers,
+      customPiiRules,
     });
 
     const evalV2 = evaluatePlanGuardrails({
@@ -1180,6 +1225,9 @@ export async function runTriageLoop(
       autoRefundLimitUsd,
       velocityLimit30d,
       planVersion: 2,
+      customInjectionPatterns,
+      customPiiRules,
+      ablationMode,
     });
 
     allGuardrailChecks.push(...evalV2.checks);
@@ -1475,12 +1523,89 @@ export async function runTriageLoop(
     nodeTelemetry.reduce((sum, n) => sum + n.estimatedCostUsd, 0).toFixed(5)
   );
 
+  // Build authentic OpenTelemetry span hierarchy (Root -> 7 Nodes + 6 parallel child tool spans)
+  const rootSpanId = `sp_${randHex.slice(0, 6)}00`;
+  const otelSpans: OtelSpan[] = [
+    {
+      spanId: rootSpanId,
+      parentSpanId: null,
+      name: "opspilot.triage.pipeline",
+      service: "opspilot-orchestrator",
+      kind: "INTERNAL",
+      startMs: 0,
+      durationMs: Number(offsetMs.toFixed(1)),
+      status: hitlPreview ? "PAUSED" : blockedCount > 0 ? "WARN" : "OK",
+      attributes: {
+        "opspilot.session_id": sessionId,
+        "opspilot.severity": classification.severity,
+        "opspilot.mode": llmRes.mode,
+        "opspilot.model": llmRes.modelName,
+        "opspilot.ablation": ablationMode,
+      },
+    },
+  ];
+
+  nodeTelemetry.forEach((node, idx) => {
+    const nodeSpanId = `sp_${randHex.slice(0, 6)}${String(idx + 1).padStart(2, "0")}`;
+    otelSpans.push({
+      spanId: nodeSpanId,
+      parentSpanId: rootSpanId,
+      name: `node.${node.nodeId}`,
+      service:
+        node.nodeId === "guardrail_engine"
+          ? "opspilot-guardrails"
+          : node.nodeId === "execution_hitl"
+            ? "opspilot-executor"
+            : "opspilot-orchestrator",
+      kind:
+        node.nodeId === "guardrail_engine"
+          ? "GUARDRAIL"
+          : node.nodeId === "execution_hitl" && hitlPreview
+            ? "HITL"
+            : "INTERNAL",
+      startMs: node.startOffsetMs,
+      durationMs: node.latencyMs,
+      status:
+        node.status === "BLOCKED_RETRIED"
+          ? "WARN"
+          : node.status === "AWAITING_APPROVAL" || node.status === "PENDING"
+            ? "PAUSED"
+            : "OK",
+      attributes: {
+        "node.step": node.step,
+        "llm.tokens.total": node.totalTokens,
+        "llm.cost_usd": node.estimatedCostUsd,
+      },
+    });
+
+    if (node.nodeId === "investigation_swarm") {
+      toolCalls.forEach((tc, tIdx) => {
+        otelSpans.push({
+          spanId: `sp_${randHex.slice(0, 6)}2${tIdx + 1}`,
+          parentSpanId: nodeSpanId,
+          name: `tool.${tc.tool}`,
+          service: "opspilot-connectors",
+          kind: "CLIENT",
+          startMs: Number((node.startOffsetMs + 0.4 + tIdx * 0.2).toFixed(1)),
+          durationMs: tc.latencyMs,
+          status: tc.status === "WARN" ? "WARN" : "OK",
+          attributes: {
+            "tool.evidence": tc.evidenceTag,
+            "tool.status": tc.status,
+          },
+        });
+      });
+    }
+  });
+
   const session: TriageSession = {
     sessionId,
+    traceId,
     engineVersion: ENGINE_VERSION,
     createdAt,
     updatedAt: new Date().toISOString(),
     mode: llmRes.mode,
+    modelName: llmRes.modelName,
     llmFallbackReason: llmRes.fallbackReason,
     status,
     input,
@@ -1489,6 +1614,8 @@ export async function runTriageLoop(
       autoRefundLimitUsd,
       blastRadiusCap,
       velocityLimit30d,
+      customInjectionPatternsCount: customInjectionPatterns.filter((p) => p.enabled).length,
+      customPiiRulesCount: customPiiRules.filter((r) => r.enabled).length,
     },
     classification,
     entities,
@@ -1512,6 +1639,7 @@ export async function runTriageLoop(
       channel: input.channel ?? "intercom",
     },
     nodeTelemetry,
+    otelSpans,
     timeline,
     postMortem,
     metrics: {
