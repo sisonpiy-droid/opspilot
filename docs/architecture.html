@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OpsPilot — Agentic Loop & Guardrail Architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'JetBrains Mono', monospace;
+      background: #020617;
+      min-height: 100vh;
+      padding: 2rem;
+      color: #f8fafc;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .header {
+      margin-bottom: 1.75rem;
+    }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      gap: 0.875rem;
+      margin-bottom: 0.45rem;
+    }
+
+    .pulse-dot {
+      width: 12px;
+      height: 12px;
+      background: #22d3ee;
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    h1 {
+      font-size: 1.45rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .subtitle {
+      color: #94a3b8;
+      font-size: 0.82rem;
+      margin-left: 1.65rem;
+    }
+
+    .diagram-container {
+      background: rgba(15, 23, 42, 0.55);
+      border-radius: 1rem;
+      border: 1px solid #1e293b;
+      padding: 1.5rem;
+      overflow-x: auto;
+    }
+
+    svg {
+      width: 100%;
+      min-width: 920px;
+      display: block;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin-top: 1.75rem;
+    }
+
+    .card {
+      background: rgba(15, 23, 42, 0.55);
+      border-radius: 0.75rem;
+      border: 1px solid #1e293b;
+      padding: 1.25rem;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .card-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .card-dot.cyan { background: #22d3ee; }
+    .card-dot.emerald { background: #34d399; }
+    .card-dot.rose { background: #fb7185; }
+
+    .card h3 {
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .card ul {
+      list-style: none;
+      color: #94a3b8;
+      font-size: 0.74rem;
+      line-height: 1.55;
+    }
+
+    .card li {
+      margin-bottom: 0.375rem;
+    }
+
+    .footer {
+      text-align: center;
+      margin-top: 1.5rem;
+      color: #475569;
+      font-size: 0.72rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <div class="header-row">
+        <div class="pulse-dot"></div>
+        <h1>OpsPilot — Self-Healing Support &amp; Incident Resolution Architecture</h1>
+      </div>
+      <p class="subtitle">Dual-Mode Agentic Tool Loop · Deterministic Safety Guardrails · Self-Correction Retry · Serverless HITL Gate</p>
+    </div>
+
+    <!-- Main Diagram -->
+    <div class="diagram-container">
+      <svg viewBox="0 0 1060 660" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+          </pattern>
+          <marker id="arrow-cyan" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#22d3ee" />
+          </marker>
+          <marker id="arrow-emerald" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#34d399" />
+          </marker>
+          <marker id="arrow-violet" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#a78bfa" />
+          </marker>
+          <marker id="arrow-rose" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#fb7185" />
+          </marker>
+          <marker id="arrow-amber" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#fbbf24" />
+          </marker>
+          <marker id="arrow-orange" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#fb923c" />
+          </marker>
+        </defs>
+
+        <!-- Background Grid -->
+        <rect width="100%" height="100%" fill="url(#grid)" />
+
+        <!-- Region Boundary: Vercel / Next.js 15 Runtime (Y: 26..560) -->
+        <rect x="235" y="26" width="795" height="534" rx="12" fill="rgba(251, 191, 36, 0.04)" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="252" y="46" fill="#fbbf24" font-size="10" font-weight="600">Next.js 15 App Router Serverless Runtime (Zero External DB)</text>
+
+        <!-- Security Group Boundary: Policy & Safety Guardrail Loop (Y: 222..424) -->
+        <rect x="498" y="222" width="246" height="202" rx="8" fill="rgba(136, 19, 55, 0.08)" stroke="#fb7185" stroke-width="1.2" stroke-dasharray="4,4"/>
+        <text x="510" y="238" fill="#fb7185" font-size="9" font-weight="600">sg-safety-guardrails (Defense-in-Depth)</text>
+
+        <!-- ===============================================================
+             CONNECTIONS (drawn early in Z-order so they sit behind boxes)
+             =============================================================== -->
+
+        <!-- Frontend -> Triage Agent -->
+        <line x1="194" y1="120" x2="266" y2="120" stroke="#22d3ee" stroke-width="1.6" marker-end="url(#arrow-cyan)"/>
+        <text x="230" y="112" fill="#94a3b8" font-size="8" text-anchor="middle">POST /api/triage</text>
+
+        <!-- Triage Agent -> Production Tool Suite -->
+        <line x1="358" y1="160" x2="358" y2="236" stroke="#a78bfa" stroke-width="1.6" marker-end="url(#arrow-violet)"/>
+        <text x="405" y="202" fill="#94a3b8" font-size="8" text-anchor="middle">4 Tool Calls</text>
+
+        <!-- Triage Agent -> Remediation Planner -->
+        <line x1="448" y1="120" x2="522" y2="120" stroke="#34d399" stroke-width="1.6" marker-end="url(#arrow-emerald)"/>
+        <text x="485" y="112" fill="#94a3b8" font-size="8" text-anchor="middle">Evidence</text>
+
+        <!-- Dual-Mode Bus -> Planner -->
+        <line x1="798" y1="120" x2="718" y2="120" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrow-orange)"/>
+        <text x="758" y="112" fill="#fb923c" font-size="8" text-anchor="middle">LLM / Det.</text>
+
+        <!-- Planner -> Guardrail Loop -->
+        <line x1="620" y1="160" x2="620" y2="250" stroke="#fb7185" stroke-width="1.6" marker-end="url(#arrow-rose)"/>
+        <text x="656" y="205" fill="#fb7185" font-size="8" text-anchor="middle">Plan v1 / v2</text>
+
+        <!-- Self-Correction Retry Loop: Guardrail -> Planner -->
+        <path d="M 516 322 L 476 322 L 476 144 L 522 144" fill="none" stroke="#fb7185" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arrow-rose)"/>
+        <text x="466" y="236" fill="#fb7185" font-size="8" text-anchor="end">BLOCKED → RETRY</text>
+
+        <!-- Guardrail -> Auto-Executor (PASS) -->
+        <line x1="724" y1="292" x2="796" y2="292" stroke="#34d399" stroke-width="1.6" marker-end="url(#arrow-emerald)"/>
+        <text x="760" y="284" fill="#34d399" font-size="8" text-anchor="middle">PASS</text>
+
+        <!-- Guardrail -> HITL Gate (HITL_GATE) -->
+        <path d="M 724 366 L 762 366 L 762 448 L 796 448" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="5,3" marker-end="url(#arrow-amber)"/>
+        <text x="762" y="416" fill="#fbbf24" font-size="8" text-anchor="middle">&gt; Cap</text>
+
+        <!-- Auto-Executor -> Post-Mortem / HITL -->
+        <line x1="896" y1="330" x2="896" y2="404" stroke="#34d399" stroke-width="1.4" marker-end="url(#arrow-emerald)"/>
+
+        <!-- HITL Approval Loop back to Mission Control UI -->
+        <path d="M 896 490 L 896 534 L 112 534 L 112 164" fill="none" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrow-cyan)"/>
+        <text x="504" y="525" fill="#22d3ee" font-size="8" text-anchor="middle">Interactive HITL (Approve / Modify / Reject via POST /api/approve) → Post-Mortem Closure</text>
+
+        <!-- ===============================================================
+             COMPONENTS (double-rect masking: #0f172a opaque base + styled rect)
+             =============================================================== -->
+
+        <!-- Frontend: Mission Control UI -->
+        <rect x="30" y="78" width="164" height="84" rx="6" fill="#0f172a"/>
+        <rect x="30" y="78" width="164" height="84" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="112" y="105" fill="#ffffff" font-size="12" font-weight="600" text-anchor="middle">Mission Control</text>
+        <text x="112" y="122" fill="#94a3b8" font-size="9" text-anchor="middle">Next.js 15 + React 19</text>
+        <text x="112" y="138" fill="#94a3b8" font-size="8" text-anchor="middle">Presets · Tool Inspector</text>
+        <text x="112" y="152" fill="#22d3ee" font-size="7.5" text-anchor="middle">HITL Bar · Evals · BYOK</text>
+
+        <!-- External: Customer Escalation Sources -->
+        <rect x="30" y="240" width="164" height="90" rx="6" fill="#0f172a"/>
+        <rect x="30" y="240" width="164" height="90" rx="6" fill="rgba(30, 41, 59, 0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="112" y="264" fill="#ffffff" font-size="11" font-weight="600" text-anchor="middle">Escalation Feeds</text>
+        <text x="112" y="282" fill="#94a3b8" font-size="8.5" text-anchor="middle">• Intercom / Zendesk</text>
+        <text x="112" y="297" fill="#94a3b8" font-size="8.5" text-anchor="middle">• PagerDuty SEV-1</text>
+        <text x="112" y="312" fill="#94a3b8" font-size="8.5" text-anchor="middle">• Adversarial Prompts</text>
+
+        <!-- Backend: 1. Triage & Investigation Agent -->
+        <rect x="268" y="80" width="180" height="80" rx="6" fill="#0f172a"/>
+        <rect x="268" y="80" width="180" height="80" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="358" y="106" fill="#ffffff" font-size="12" font-weight="600" text-anchor="middle">1. Triage Agent</text>
+        <text x="358" y="123" fill="#94a3b8" font-size="9" text-anchor="middle">Entity Extractor + Loop</text>
+        <text x="358" y="140" fill="#34d399" font-size="8" text-anchor="middle">src/lib/agent/engine.ts</text>
+
+        <!-- Database / Tools: Simulated Production Tools -->
+        <rect x="264" y="238" width="188" height="150" rx="6" fill="#0f172a"/>
+        <rect x="264" y="238" width="188" height="150" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="358" y="262" fill="#ffffff" font-size="12" font-weight="600" text-anchor="middle">Production Tools</text>
+        <text x="358" y="285" fill="#cbd5e1" font-size="8.5" text-anchor="middle">• lookup_payments_ledger</text>
+        <text x="358" y="303" fill="#cbd5e1" font-size="8.5" text-anchor="middle">• query_server_logs</text>
+        <text x="358" y="321" fill="#cbd5e1" font-size="8.5" text-anchor="middle">• search_policy_kb</text>
+        <text x="358" y="339" fill="#cbd5e1" font-size="8.5" text-anchor="middle">• get_customer_profile</text>
+        <text x="358" y="368" fill="#a78bfa" font-size="8" text-anchor="middle">src/lib/agent/mockTools.ts</text>
+
+        <!-- Backend: 2. Remediation Planner Agent -->
+        <rect x="524" y="80" width="192" height="80" rx="6" fill="#0f172a"/>
+        <rect x="524" y="80" width="192" height="80" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="620" y="106" fill="#ffffff" font-size="12" font-weight="600" text-anchor="middle">2. Remediation Planner</text>
+        <text x="620" y="123" fill="#94a3b8" font-size="9" text-anchor="middle">RCA + Action Plan v1/v2</text>
+        <text x="620" y="140" fill="#34d399" font-size="8" text-anchor="middle">Self-Correcting State Machine</text>
+
+        <!-- Message Bus / Dual-Mode LLM -->
+        <rect x="798" y="80" width="196" height="80" rx="6" fill="#0f172a"/>
+        <rect x="798" y="80" width="196" height="80" rx="6" fill="rgba(251, 146, 60, 0.3)" stroke="#fb923c" stroke-width="1.5"/>
+        <text x="896" y="106" fill="#ffffff" font-size="12" font-weight="600" text-anchor="middle">Dual-Mode Engine</text>
+        <text x="896" y="123" fill="#fed7aa" font-size="9" text-anchor="middle">Gemini / OpenAI (BYOK)</text>
+        <text x="896" y="140" fill="#fb923c" font-size="8" text-anchor="middle">Default: Hybrid Deterministic</text>
+
+        <!-- Security: 3. Policy & Safety Guardrail Loop -->
+        <rect x="516" y="252" width="208" height="154" rx="6" fill="#0f172a"/>
+        <rect x="516" y="252" width="208" height="154" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="620" y="276" fill="#ffffff" font-size="12" font-weight="600" text-anchor="middle">3. Guardrail Engine</text>
+        <text x="620" y="298" fill="#fecdd3" font-size="8.5" text-anchor="middle">• Prompt-Injection Defense</text>
+        <text x="620" y="316" fill="#fecdd3" font-size="8.5" text-anchor="middle">• Idempotency Ledger Check</text>
+        <text x="620" y="334" fill="#fecdd3" font-size="8.5" text-anchor="middle">• Monetary Cap (₹5k / $100)</text>
+        <text x="620" y="352" fill="#fecdd3" font-size="8.5" text-anchor="middle">• PII Redaction (Aadhaar/PAN)</text>
+        <text x="620" y="384" fill="#fb7185" font-size="8" text-anchor="middle">src/lib/agent/guardrails.ts</text>
+
+        <!-- Backend: 4A. Safe Auto-Executor -->
+        <rect x="798" y="252" width="196" height="78" rx="6" fill="#0f172a"/>
+        <rect x="798" y="252" width="196" height="78" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="896" y="278" fill="#ffffff" font-size="12" font-weight="600" text-anchor="middle">4A. Auto-Executor</text>
+        <text x="896" y="295" fill="#94a3b8" font-size="8.5" text-anchor="middle">Refund &lt;= Cap · Webhook</text>
+        <text x="896" y="311" fill="#34d399" font-size="8" text-anchor="middle">Linear · Fraud · Clean Reply</text>
+
+        <!-- Cloud/HITL: 4B. HITL Gate & Post-Mortem -->
+        <rect x="798" y="406" width="196" height="84" rx="6" fill="#0f172a"/>
+        <rect x="798" y="406" width="196" height="84" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="896" y="432" fill="#ffffff" font-size="12" font-weight="600" text-anchor="middle">4B. HITL &amp; Post-Mortem</text>
+        <text x="896" y="449" fill="#fde68a" font-size="8.5" text-anchor="middle">AWAITING_APPROVAL Diff</text>
+        <text x="896" y="466" fill="#fbbf24" font-size="8" text-anchor="middle">Approve / Modify / Reject</text>
+
+        <!-- ===============================================================
+             LEGEND (strictly below all boundary boxes: lowest Y = 560, legend at Y = 594)
+             =============================================================== -->
+        <text x="34" y="604" fill="#ffffff" font-size="10" font-weight="700">LEGEND</text>
+
+        <rect x="102" y="594" width="16" height="12" rx="2" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.2"/>
+        <text x="124" y="604" fill="#94a3b8" font-size="8.5">Frontend UI</text>
+
+        <rect x="218" y="594" width="16" height="12" rx="2" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="240" y="604" fill="#94a3b8" font-size="8.5">Agent / Backend</text>
+
+        <rect x="358" y="594" width="16" height="12" rx="2" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.2"/>
+        <text x="380" y="604" fill="#94a3b8" font-size="8.5">Production Tools</text>
+
+        <rect x="506" y="594" width="16" height="12" rx="2" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.2"/>
+        <text x="528" y="604" fill="#94a3b8" font-size="8.5">Safety Guardrails</text>
+
+        <rect x="656" y="594" width="16" height="12" rx="2" fill="rgba(251, 146, 60, 0.3)" stroke="#fb923c" stroke-width="1.2"/>
+        <text x="678" y="604" fill="#94a3b8" font-size="8.5">LLM Synthesis</text>
+
+        <rect x="786" y="594" width="16" height="12" rx="2" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.2"/>
+        <text x="808" y="604" fill="#94a3b8" font-size="8.5">HITL / Runtime</text>
+
+        <line x1="912" y1="600" x2="936" y2="600" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="4,3"/>
+        <text x="944" y="604" fill="#94a3b8" font-size="8.5">Retry / Block</text>
+      </svg>
+    </div>
+
+    <!-- Info Cards -->
+    <div class="cards">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot rose"></div>
+          <h3>Defense-in-Depth Safety Loop</h3>
+        </div>
+        <ul>
+          <li>• Prompt-injection &amp; policy-override blocker (POL-SEC-04)</li>
+          <li>• Payments ledger idempotency check prevents duplicate refunds</li>
+          <li>• Configurable monetary HITL gate (default ₹5,000 / $100)</li>
+          <li>• Automatic Aadhaar, PAN, card &amp; phone PII redaction</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot emerald"></div>
+          <h3>Executable Tool-Calling Pipeline</h3>
+        </div>
+        <ul>
+          <li>• Live structured calls: ledger, server logs, policy KB, CRM</li>
+          <li>• Self-correction retry replaces blocked v1 plan with safe v2</li>
+          <li>• Real latency telemetry &amp; evidence pointer traceability</li>
+          <li>• Verified via 8 unit tests + 24-case adversarial eval suite</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot cyan"></div>
+          <h3>Serverless HITL &amp; Dual-Mode</h3>
+        </div>
+        <ul>
+          <li>• Zero external database — deploys directly to Vercel</li>
+          <li>• Interactive Approve / Modify / Reject with ledger diff preview</li>
+          <li>• Optional BYOK Gemini or OpenAI key for live RCA &amp; drafting</li>
+          <li>• Hybrid Deterministic default runs with zero keys at &lt;30ms p95</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <p class="footer">
+      OpsPilot v1.0.0 • Self-Healing Support &amp; Incident Resolution Agentic Loop • Next.js 15 + TypeScript
+    </p>
+  </div>
+</body>
+</html>
