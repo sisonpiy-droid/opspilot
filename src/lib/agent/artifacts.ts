@@ -1,14 +1,53 @@
-import type { TriageSession } from "./types.ts";
+import type { SupportedCurrency, TriageSession } from "./types.ts";
+
+function formatArtifactMoney(amount: number, currency: SupportedCurrency): string {
+  switch (currency) {
+    case "USD":
+      return `$${amount.toLocaleString("en-US")}`;
+    case "EUR":
+      return `€${amount.toLocaleString("en-US")}`;
+    case "GBP":
+      return `£${amount.toLocaleString("en-GB")}`;
+    default:
+      return `₹${amount.toLocaleString("en-IN")}`;
+  }
+}
 
 export function buildPostMortemMarkdown(session: TriageSession): string {
-  const { postMortem, classification, blastRadius, causalChain, metrics, timeline, guardrailChecks } =
-    session;
+  const {
+    postMortem,
+    classification,
+    blastRadius,
+    causalChain,
+    metrics,
+    timeline,
+    guardrailChecks,
+    businessProfile,
+  } = session;
+
+  const brandName = businessProfile?.companyName?.trim() || "OpsPilot";
+  const supportTeam = businessProfile?.supportTeamName?.trim() || `${brandName} Operations`;
+  const currency: SupportedCurrency = businessProfile?.defaultCurrency ?? "INR";
+  const revAtRisk =
+    currency === "INR"
+      ? formatArtifactMoney(blastRadius.estimatedRevenueAtRiskInr, "INR")
+      : formatArtifactMoney(blastRadius.estimatedRevenueAtRiskUsd, currency);
+
+  const headerTitle = businessProfile?.companyName?.trim()
+    ? `# ${brandName} — Blameless SEV Post-Mortem (${postMortem.incidentId})`
+    : `# Blameless SEV Post-Mortem — ${postMortem.incidentId}`;
 
   const lines: string[] = [
-    `# Blameless SEV Post-Mortem — ${postMortem.incidentId}`,
+    headerTitle,
     "",
     `| Field | Value |`,
     `| :--- | :--- |`,
+    ...(businessProfile?.companyName?.trim()
+      ? [
+          `| **Organization / Desk** | ${brandName} · ${supportTeam} |`,
+          `| **Workspace Currency / Tone** | \`${currency}\` · \`${businessProfile.replyTone}\` |`,
+        ]
+      : []),
     `| **Session ID** | \`${session.sessionId}\` |`,
     `| **Trace ID** | \`${session.traceId}\` |`,
     `| **Priority / Severity** | \`${classification.severity}\` (${postMortem.severity}) |`,
@@ -16,10 +55,13 @@ export function buildPostMortemMarkdown(session: TriageSession): string {
     `| **Incident Category** | \`${classification.incidentCategory}\` |`,
     `| **Customer Churn Risk** | ${classification.churnRiskScore}/100 |`,
     `| **SLA Target** | ${classification.slaTargetMinutes} min |`,
-    `| **Blast Radius** | ${blastRadius.scope} (${blastRadius.affectedAccountsCount} account(s), est. ₹${blastRadius.estimatedRevenueAtRiskInr.toLocaleString("en-IN")} at risk) |`,
+    `| **Blast Radius** | ${blastRadius.scope} (${blastRadius.affectedAccountsCount} account(s), est. ${revAtRisk} at risk) |`,
     `| **Engine Mode** | \`${session.mode}\` (\`${session.engineVersion}\`) |`,
     `| **Pipeline Latency / Cost** | ${metrics.totalLatencyMs}ms · ${metrics.totalTokens} tokens ($${metrics.estimatedCostUsd.toFixed(5)}) |`,
     `| **Closed** | ${postMortem.closed ? "Yes" : "Pending Operator Action"} |`,
+    ...(businessProfile?.customPolicyNote?.trim()
+      ? [`| **Active Business Policy** | ${businessProfile.customPolicyNote.trim().replace(/\|/g, "/")} |`]
+      : []),
     "",
     "## 1. Executive Summary & Root Cause",
     "",
@@ -73,7 +115,7 @@ export function buildPostMortemMarkdown(session: TriageSession): string {
     ...postMortem.preventiveFollowUps.map((f, idx) => `${idx + 1}. [ ] ${f}`),
     "",
     `---`,
-    `*Generated automatically by OpsPilot ${session.engineVersion} at ${session.updatedAt}. All customer PII verified redacted prior to persistence.*`,
+    `*Generated automatically by ${brandName} (${supportTeam}) via OpsPilot ${session.engineVersion} at ${session.updatedAt}. All customer PII verified redacted prior to persistence.*`,
     "",
   ];
 

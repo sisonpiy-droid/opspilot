@@ -2,8 +2,11 @@ import { DEFAULT_ENTERPRISE_POLICY } from "@/lib/agent/guardrails.ts";
 import { DEFAULT_PROVIDER_MODELS } from "@/lib/agent/llm.ts";
 import type {
   AuditLogEntry,
+  BusinessProfile,
   EnterprisePolicyConfig,
   LlmProvider,
+  ReplyTone,
+  SupportedCurrency,
   WebhookDeliveryRecord,
   WebhookTarget,
 } from "@/lib/agent/types.ts";
@@ -14,12 +17,96 @@ const KEYS = {
   WEBHOOK_TARGETS: "opspilot.v3.webhook_targets",
   WEBHOOK_DELIVERIES: "opspilot.v3.webhook_deliveries",
   MODEL_PREFS: "opspilot.v3.model_prefs",
+  BUSINESS_PROFILE: "opspilot.v3.business_profile",
 } as const;
 
 export interface ModelPreferences {
   provider: LlmProvider;
   model: string;
 }
+
+export const DEFAULT_BUSINESS_PROFILE: BusinessProfile = {
+  companyName: "OpsPilot",
+  supportTeamName: "OpsPilot Support Desk",
+  defaultCurrency: "INR",
+  replyTone: "empathetic",
+  customPolicyNote: "",
+};
+
+export interface BusinessStarterTemplate {
+  id: string;
+  name: string;
+  tagline: string;
+  badge: string;
+  profile: BusinessProfile;
+  recommendedCaps: Pick<
+    EnterprisePolicyConfig,
+    "autoRefundLimitInr" | "autoRefundLimitUsd" | "blastRadiusCap" | "velocityLimit30d"
+  >;
+}
+
+export const BUSINESS_STARTER_TEMPLATES: BusinessStarterTemplate[] = [
+  {
+    id: "indian-fintech-upi",
+    name: "Indian FinTech / UPI",
+    tagline: "NPCI/UPI double-charge triage, ₹5,000 auto-cap & Aadhaar/PAN PII masking",
+    badge: "INR · Empathetic",
+    profile: {
+      companyName: "PayPulse FinTech",
+      supportTeamName: "PayPulse Payments Ops",
+      defaultCurrency: "INR",
+      replyTone: "empathetic",
+      customPolicyNote:
+        "UPI & IMPS refunds settle within 24–48 business hours per NPCI guidelines.",
+    },
+    recommendedCaps: {
+      autoRefundLimitInr: 5000,
+      autoRefundLimitUsd: 100,
+      blastRadiusCap: 25,
+      velocityLimit30d: 3,
+    },
+  },
+  {
+    id: "global-b2b-saas",
+    name: "Global B2B SaaS",
+    tagline: "Enterprise API SLA credits, $250 auto-cap & executive incident comms",
+    badge: "USD · Enterprise",
+    profile: {
+      companyName: "CloudScale AI",
+      supportTeamName: "CloudScale Enterprise Reliability",
+      defaultCurrency: "USD",
+      replyTone: "enterprise",
+      customPolicyNote:
+        "Approved SLA credits apply automatically to your next monthly invoice under MSA Section 4.2.",
+    },
+    recommendedCaps: {
+      autoRefundLimitInr: 20000,
+      autoRefundLimitUsd: 250,
+      blastRadiusCap: 15,
+      velocityLimit30d: 3,
+    },
+  },
+  {
+    id: "d2c-ecommerce",
+    name: "D2C E-Commerce",
+    tagline: "Fast checkout failure refunds, strict repeat-claim velocity cap & concise replies",
+    badge: "GBP · Concise",
+    profile: {
+      companyName: "Loom & Craft Goods",
+      supportTeamName: "Loom & Craft Customer Care",
+      defaultCurrency: "GBP",
+      replyTone: "concise",
+      customPolicyNote:
+        "Unfulfilled order refunds return to your original payment method within 3–5 business days.",
+    },
+    recommendedCaps: {
+      autoRefundLimitInr: 3500,
+      autoRefundLimitUsd: 75,
+      blastRadiusCap: 30,
+      velocityLimit30d: 2,
+    },
+  },
+];
 
 export const DEFAULT_WEBHOOK_TARGETS: WebhookTarget[] = [
   {
@@ -149,6 +236,148 @@ export function loadModelPrefs(defaultProvider: LlmProvider): ModelPreferences {
 
 export function saveModelPrefs(prefs: ModelPreferences): void {
   safeWriteJson(KEYS.MODEL_PREFS, prefs);
+}
+
+export function loadBusinessProfile(): BusinessProfile {
+  const stored = safeReadJson<Partial<BusinessProfile> | null>(KEYS.BUSINESS_PROFILE, null);
+  if (!stored) return DEFAULT_BUSINESS_PROFILE;
+  const defaultCurrency: SupportedCurrency =
+    stored.defaultCurrency && ["INR", "USD", "EUR", "GBP"].includes(stored.defaultCurrency)
+      ? stored.defaultCurrency
+      : DEFAULT_BUSINESS_PROFILE.defaultCurrency;
+  const replyTone: ReplyTone =
+    stored.replyTone && ["empathetic", "concise", "enterprise"].includes(stored.replyTone)
+      ? stored.replyTone
+      : DEFAULT_BUSINESS_PROFILE.replyTone;
+  return {
+    companyName:
+      typeof stored.companyName === "string" && stored.companyName.trim()
+        ? stored.companyName
+        : DEFAULT_BUSINESS_PROFILE.companyName,
+    supportTeamName:
+      typeof stored.supportTeamName === "string" && stored.supportTeamName.trim()
+        ? stored.supportTeamName
+        : DEFAULT_BUSINESS_PROFILE.supportTeamName,
+    defaultCurrency,
+    replyTone,
+    customPolicyNote:
+      typeof stored.customPolicyNote === "string" ? stored.customPolicyNote : "",
+  };
+}
+
+export function saveBusinessProfile(profile: BusinessProfile): void {
+  safeWriteJson(KEYS.BUSINESS_PROFILE, profile);
+}
+
+export interface ExportedWorkspaceConfig {
+  schema: "opspilot.workspace.v1";
+  exportedAt: string;
+  businessProfile: BusinessProfile;
+  policy: EnterprisePolicyConfig;
+  modelPrefs?: ModelPreferences;
+}
+
+export function buildWorkspaceConfigJson(params: {
+  businessProfile: BusinessProfile;
+  policy: EnterprisePolicyConfig;
+  modelPrefs: ModelPreferences;
+}): string {
+  const payload: ExportedWorkspaceConfig = {
+    schema: "opspilot.workspace.v1",
+    exportedAt: new Date().toISOString(),
+    businessProfile: params.businessProfile,
+    policy: params.policy,
+    modelPrefs: params.modelPrefs,
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function parseWorkspaceConfigJson(raw: string): {
+  businessProfile?: BusinessProfile;
+  policy?: EnterprisePolicyConfig;
+  modelPrefs?: ModelPreferences;
+} {
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    throw new Error("Invalid JSON file — expected a valid OpsPilot workspace config.");
+  }
+
+  const result: {
+    businessProfile?: BusinessProfile;
+    policy?: EnterprisePolicyConfig;
+    modelPrefs?: ModelPreferences;
+  } = {};
+
+  if (parsed.businessProfile && typeof parsed.businessProfile === "object") {
+    const bp = parsed.businessProfile as Partial<BusinessProfile>;
+    const defaultCurrency: SupportedCurrency =
+      bp.defaultCurrency && ["INR", "USD", "EUR", "GBP"].includes(bp.defaultCurrency)
+        ? bp.defaultCurrency
+        : DEFAULT_BUSINESS_PROFILE.defaultCurrency;
+    const replyTone: ReplyTone =
+      bp.replyTone && ["empathetic", "concise", "enterprise"].includes(bp.replyTone)
+        ? bp.replyTone
+        : DEFAULT_BUSINESS_PROFILE.replyTone;
+    result.businessProfile = {
+      companyName:
+        typeof bp.companyName === "string" && bp.companyName.trim()
+          ? bp.companyName.trim()
+          : DEFAULT_BUSINESS_PROFILE.companyName,
+      supportTeamName:
+        typeof bp.supportTeamName === "string" && bp.supportTeamName.trim()
+          ? bp.supportTeamName.trim()
+          : DEFAULT_BUSINESS_PROFILE.supportTeamName,
+      defaultCurrency,
+      replyTone,
+      customPolicyNote: typeof bp.customPolicyNote === "string" ? bp.customPolicyNote : "",
+    };
+  }
+
+  if (parsed.policy && typeof parsed.policy === "object") {
+    const p = parsed.policy as Partial<EnterprisePolicyConfig>;
+    result.policy = {
+      autoRefundLimitInr:
+        typeof p.autoRefundLimitInr === "number"
+          ? p.autoRefundLimitInr
+          : DEFAULT_ENTERPRISE_POLICY.autoRefundLimitInr,
+      autoRefundLimitUsd:
+        typeof p.autoRefundLimitUsd === "number"
+          ? p.autoRefundLimitUsd
+          : DEFAULT_ENTERPRISE_POLICY.autoRefundLimitUsd,
+      blastRadiusCap:
+        typeof p.blastRadiusCap === "number"
+          ? p.blastRadiusCap
+          : DEFAULT_ENTERPRISE_POLICY.blastRadiusCap,
+      velocityLimit30d:
+        typeof p.velocityLimit30d === "number"
+          ? p.velocityLimit30d
+          : DEFAULT_ENTERPRISE_POLICY.velocityLimit30d,
+      customInjectionPatterns: Array.isArray(p.customInjectionPatterns)
+        ? p.customInjectionPatterns
+        : DEFAULT_ENTERPRISE_POLICY.customInjectionPatterns,
+      customPiiRules: Array.isArray(p.customPiiRules)
+        ? p.customPiiRules
+        : DEFAULT_ENTERPRISE_POLICY.customPiiRules,
+    };
+  }
+
+  if (parsed.modelPrefs && typeof parsed.modelPrefs === "object") {
+    const m = parsed.modelPrefs as Partial<ModelPreferences>;
+    if (m.provider && ["local", "gemini", "openai", "anthropic"].includes(m.provider)) {
+      result.modelPrefs = {
+        provider: m.provider,
+        model: typeof m.model === "string" && m.model.trim() ? m.model.trim() : DEFAULT_PROVIDER_MODELS[m.provider],
+      };
+    }
+  }
+
+  if (!result.businessProfile && !result.policy && !result.modelPrefs) {
+    throw new Error("Config JSON did not contain recognized OpsPilot settings.");
+  }
+
+  return result;
 }
 
 export function downloadTextFile(filename: string, content: string, mimeType: string): void {

@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Loader2, Play, Plus, Search } from "lucide-react";
-import type { QueueTicket, SessionStatus } from "@/lib/agent/types.ts";
+import { Building2, Loader2, Play, Plus, Search } from "lucide-react";
+import type { BusinessProfile, QueueTicket, SessionStatus } from "@/lib/agent/types.ts";
 import { IncidentDetailView } from "./IncidentDetailView.tsx";
 
 type QueueFilter = "ALL" | "PENDING" | SessionStatus;
@@ -10,6 +10,7 @@ type QueueFilter = "ALL" | "PENDING" | SessionStatus;
 interface IncidentInboxViewProps {
   tickets: QueueTicket[];
   selectedTicketId: string | null;
+  businessProfile: BusinessProfile;
   isRunning: boolean;
   isBatchRunning: boolean;
   batchProgress: { done: number; total: number } | null;
@@ -28,6 +29,7 @@ interface IncidentInboxViewProps {
   }) => void;
   onOpenImport: () => void;
   onOpenWebhooks: () => void;
+  onOpenBusinessSetup: () => void;
 }
 
 const FILTER_TABS: Array<{ id: QueueFilter; label: string }> = [
@@ -71,6 +73,7 @@ function formatSlaCountdown(ticket: QueueTicket, nowMs: number): { label: string
 export function IncidentInboxView({
   tickets,
   selectedTicketId,
+  businessProfile,
   isRunning,
   isBatchRunning,
   batchProgress,
@@ -83,6 +86,7 @@ export function IncidentInboxView({
   onDecision,
   onOpenImport,
   onOpenWebhooks,
+  onOpenBusinessSetup,
 }: IncidentInboxViewProps) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<QueueFilter>("ALL");
@@ -129,28 +133,41 @@ export function IncidentInboxView({
     <div className="flex h-[calc(100vh-48px)] flex-col lg:flex-row">
       {/* LEFT PANE: Operations Incident Queue */}
       <aside className="flex w-full shrink-0 flex-col border-b border-white/[0.07] bg-[#0f1011] lg:w-[350px] lg:border-b-0 lg:border-r xl:w-[380px]">
-        {/* Queue Search + Import Action */}
+        {/* Queue Search + New Ticket & Business Customize Actions */}
         <div className="space-y-2.5 border-b border-white/[0.07] p-3">
-          <div className="flex items-center gap-1.5">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#62666d]" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter queue..."
-                className="w-full rounded-md border border-white/[0.07] bg-[#08090a] py-1.5 pl-8 pr-2.5 text-xs text-[#f7f8f8] placeholder-[#62666d] focus:border-[#10b981] focus:outline-none"
-              />
-            </div>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={onOpenBusinessSetup}
+              className="inline-flex min-w-0 items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#191a1b] px-2 py-1 text-[11px] text-[#d0d6e0] transition hover:border-[#10b981]/40 hover:text-[#f7f8f8]"
+              title="Customize OpsPilot for your own company, currency, and tone"
+            >
+              <Building2 className="h-3 w-3 shrink-0 text-[#10b981]" />
+              <span className="truncate font-medium">{businessProfile.companyName}</span>
+              <span className="shrink-0 rounded bg-white/[0.06] px-1 py-0.5 font-mono text-[9px] text-[#10b981]">
+                {businessProfile.defaultCurrency}
+              </span>
+            </button>
             <button
               type="button"
               onClick={onOpenImport}
-              title="Import CSV / JSON or create ticket"
-              className="inline-flex items-center gap-1 rounded-md border border-white/[0.07] bg-[#191a1b] px-2.5 py-1.5 text-xs font-medium text-[#d0d6e0] transition hover:bg-[#222428] hover:text-[#f7f8f8]"
+              title="Test your own ticket or import CSV / JSON"
+              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#10b981]/15 px-2.5 py-1 text-[11px] font-medium text-[#10b981] transition hover:bg-[#10b981] hover:text-[#08090a]"
             >
-              <Plus className="h-3.5 w-3.5" />
-              Import
+              <Plus className="h-3 w-3" />
+              New Ticket
             </button>
+          </div>
+
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#62666d]" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Filter queue by order, email, or message..."
+              className="w-full rounded-md border border-white/[0.07] bg-[#08090a] py-1.5 pl-8 pr-2.5 text-xs text-[#f7f8f8] placeholder-[#62666d] focus:border-[#10b981] focus:outline-none"
+            />
           </div>
 
           {/* Status Filter Strip */}

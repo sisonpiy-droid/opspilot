@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   BarChart3,
+  BookOpen,
+  Building2,
   CornerDownLeft,
   Download,
   FileText,
@@ -19,6 +21,7 @@ import {
 import type { QueueTicket } from "@/lib/agent/types.ts";
 
 export type NavView =
+  | "guide"
   | "inbox"
   | "import"
   | "policies"
@@ -148,6 +151,18 @@ export function CommandPalette({
 
     const nav: CommandItem[] = [
       {
+        id: "nav-guide",
+        group: "Navigation",
+        label: "How to Use / Quickstart Guide",
+        sublabel: "5-step walkthrough, capability matrix & guardrail reference",
+        shortcut: "G H",
+        icon: BookOpen,
+        onSelect: () => {
+          onNavigate("guide");
+          onClose();
+        },
+      },
+      {
         id: "nav-inbox",
         group: "Navigation",
         label: "Incident Inbox",
@@ -156,6 +171,17 @@ export function CommandPalette({
         icon: Inbox,
         onSelect: () => {
           onNavigate("inbox");
+          onClose();
+        },
+      },
+      {
+        id: "nav-business",
+        group: "Navigation",
+        label: "Customize for Your Business",
+        sublabel: "Set company name, currency (INR/USD/EUR/GBP), reply tone & starter templates",
+        icon: Building2,
+        onSelect: () => {
+          onNavigate("settings");
           onClose();
         },
       },

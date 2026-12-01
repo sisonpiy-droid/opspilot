@@ -3,10 +3,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BarChart3,
+  BookOpen,
+  Building2,
   ChevronRight,
   Cpu,
   FileText,
   Inbox,
+  Menu,
   Network,
   PanelLeftClose,
   PanelLeftOpen,
@@ -18,6 +21,7 @@ import {
   ShieldCheck,
   Sparkles,
   Webhook,
+  X,
 } from "lucide-react";
 import { buildPostMortemMarkdown } from "@/lib/agent/artifacts.ts";
 import { DEFAULT_ENTERPRISE_POLICY } from "@/lib/agent/guardrails.ts";
@@ -25,6 +29,7 @@ import { DEFAULT_PROVIDER_MODELS } from "@/lib/agent/llm.ts";
 import type {
   AuditEventType,
   AuditLogEntry,
+  BusinessProfile,
   EngineMode,
   EnterprisePolicyConfig,
   EvalReport,
@@ -38,14 +43,20 @@ import type {
 } from "@/lib/agent/types.ts";
 import {
   auditEntriesToCsv,
+  buildWorkspaceConfigJson,
+  type BusinessStarterTemplate,
+  DEFAULT_BUSINESS_PROFILE,
   DEFAULT_WEBHOOK_TARGETS,
   downloadTextFile,
   loadAuditLedger,
+  loadBusinessProfile,
   loadModelPrefs,
   loadPolicyConfig,
   loadWebhookDeliveries,
   loadWebhookTargets,
+  parseWorkspaceConfigJson,
   saveAuditLedger,
+  saveBusinessProfile,
   saveModelPrefs,
   savePolicyConfig,
   saveWebhookDeliveries,
@@ -54,6 +65,7 @@ import {
 import { ArchitectureV3View } from "./ArchitectureV3View.tsx";
 import { AuditLedgerView } from "./AuditLedgerView.tsx";
 import { CommandPalette, type NavView } from "./CommandPalette.tsx";
+import { HowToUseView } from "./HowToUseView.tsx";
 import { IncidentInboxView } from "./IncidentInboxView.tsx";
 import { IntegrationsView } from "./IntegrationsView.tsx";
 import { PolicyEngineView } from "./PolicyEngineView.tsx";
@@ -90,6 +102,7 @@ function serverModeToProvider(mode: EngineMode): LlmProvider {
 }
 
 const VIEW_LABELS: Record<NavView, string> = {
+  guide: "How to Use",
   inbox: "Incident Inbox",
   import: "Import / New Ticket",
   policies: "Policy Engine",
@@ -97,7 +110,7 @@ const VIEW_LABELS: Record<NavView, string> = {
   integrations: "Integrations",
   evals: "Research & Evals",
   architecture: "Architecture",
-  settings: "Settings · Models",
+  settings: "Settings · Business & Models",
 };
 
 export function OpsPilotWorkspace({
@@ -107,6 +120,7 @@ export function OpsPilotWorkspace({
 }: OpsPilotWorkspaceProps) {
   const [activeView, setActiveView] = useState<NavView>("inbox");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
 
   // Queue & Active Incident State
@@ -123,6 +137,7 @@ export function OpsPilotWorkspace({
 
   // Persistent Enterprise State (hydrated from localStorage on mount)
   const [policy, setPolicy] = useState<EnterprisePolicyConfig>(DEFAULT_ENTERPRISE_POLICY);
+  const [businessProfile, setBusinessProfile] = useState<BusinessProfile>(DEFAULT_BUSINESS_PROFILE);
   const [auditEntries, setAuditEntries] = useState<AuditLogEntry[]>([]);
   const [webhookTargets, setWebhookTargets] = useState<WebhookTarget[]>(DEFAULT_WEBHOOK_TARGETS);
   const [webhookDeliveries, setWebhookDeliveries] = useState<WebhookDeliveryRecord[]>([]);
@@ -135,6 +150,9 @@ export function OpsPilotWorkspace({
 
   const policyRef = useRef(policy);
   policyRef.current = policy;
+
+  const businessProfileRef = useRef(businessProfile);
+  businessProfileRef.current = businessProfile;
 
   const appendAudit = useCallback(
     (entry: Omit<AuditLogEntry, "id" | "timestamp">) => {
@@ -155,6 +173,7 @@ export function OpsPilotWorkspace({
   // Hydrate persisted state from localStorage on client mount
   useEffect(() => {
     setPolicy(loadPolicyConfig());
+    setBusinessProfile(loadBusinessProfile());
     setAuditEntries(loadAuditLedger());
     setWebhookTargets(loadWebhookTargets());
     setWebhookDeliveries(loadWebhookDeliveries());
@@ -191,6 +210,7 @@ export function OpsPilotWorkspace({
               velocityLimit30d: activePol.velocityLimit30d,
               customInjectionPatterns: activePol.customInjectionPatterns,
               customPiiRules: activePol.customPiiRules,
+              businessProfile: businessProfileRef.current,
               llmProvider,
               model: modelName,
               apiKey: apiKey.trim() || undefined,
@@ -481,6 +501,122 @@ export function OpsPilotWorkspace({
     []
   );
 
+  const handleSaveBusinessProfile = useCallback(
+    (next: BusinessProfile, summary?: string) => {
+      setBusinessProfile(next);
+      businessProfileRef.current = next;
+      saveBusinessProfile(next);
+      appendAudit({
+        eventType: "POLICY_UPDATE",
+        actor: "Workspace Admin",
+        status: "UPDATED",
+        summary:
+          summary ??
+          `Updated Business Profile -> ${next.companyName} (${next.defaultCurrency} · ${next.replyTone})`,
+        metadata: {
+          companyName: next.companyName,
+          supportTeamName: next.supportTeamName,
+          defaultCurrency: next.defaultCurrency,
+          replyTone: next.replyTone,
+        },
+      });
+    },
+    [appendAudit]
+  );
+
+  const handleApplyStarterTemplate = useCallback(
+    (template: BusinessStarterTemplate) => {
+      handleSaveBusinessProfile(
+        template.profile,
+        `Applied starter template "${template.name}" (${template.profile.companyName} · ${template.profile.defaultCurrency})`
+      );
+      const nextPolicy: EnterprisePolicyConfig = {
+        ...policyRef.current,
+        ...template.recommendedCaps,
+      };
+      setPolicy(nextPolicy);
+      policyRef.current = nextPolicy;
+      savePolicyConfig(nextPolicy);
+    },
+    [handleSaveBusinessProfile]
+  );
+
+  const handleExportWorkspaceConfig = useCallback(() => {
+    const json = buildWorkspaceConfigJson({
+      businessProfile: businessProfileRef.current,
+      policy: policyRef.current,
+      modelPrefs: { provider: llmProvider, model: modelName },
+    });
+    const slug = (businessProfileRef.current.companyName || "opspilot")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    downloadTextFile(
+      `${slug || "opspilot"}-workspace-config.json`,
+      json,
+      "application/json;charset=utf-8"
+    );
+  }, [llmProvider, modelName]);
+
+  const handleImportWorkspaceConfig = useCallback(
+    (rawJson: string): { ok: boolean; message: string } => {
+      try {
+        const imported = parseWorkspaceConfigJson(rawJson);
+        if (imported.businessProfile) {
+          setBusinessProfile(imported.businessProfile);
+          businessProfileRef.current = imported.businessProfile;
+          saveBusinessProfile(imported.businessProfile);
+        }
+        if (imported.policy) {
+          setPolicy(imported.policy);
+          policyRef.current = imported.policy;
+          savePolicyConfig(imported.policy);
+        }
+        if (imported.modelPrefs) {
+          setLlmProvider(imported.modelPrefs.provider);
+          setModelName(imported.modelPrefs.model);
+          saveModelPrefs(imported.modelPrefs);
+        }
+        appendAudit({
+          eventType: "POLICY_UPDATE",
+          actor: "Workspace Admin",
+          status: "IMPORTED",
+          summary: `Imported workspace config JSON (${imported.businessProfile?.companyName ?? "policy/model settings"})`,
+        });
+        return {
+          ok: true,
+          message: `Imported config${imported.businessProfile ? ` for ${imported.businessProfile.companyName} (${imported.businessProfile.defaultCurrency})` : ""}.`,
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : "Failed to parse workspace config JSON.",
+        };
+      }
+    },
+    [appendAudit]
+  );
+
+  const handleResetWorkspaceDefaults = useCallback(() => {
+    setBusinessProfile(DEFAULT_BUSINESS_PROFILE);
+    businessProfileRef.current = DEFAULT_BUSINESS_PROFILE;
+    saveBusinessProfile(DEFAULT_BUSINESS_PROFILE);
+    setPolicy(DEFAULT_ENTERPRISE_POLICY);
+    policyRef.current = DEFAULT_ENTERPRISE_POLICY;
+    savePolicyConfig(DEFAULT_ENTERPRISE_POLICY);
+    appendAudit({
+      eventType: "POLICY_UPDATE",
+      actor: "Workspace Admin",
+      status: "RESET",
+      summary: "Reset business profile and policy engine caps to OpsPilot defaults",
+    });
+  }, [appendAudit]);
+
+  const handleNavigate = useCallback((view: NavView) => {
+    setActiveView(view);
+    setMobileNavOpen(false);
+  }, []);
+
   const awaitingCount = useMemo(
     () => tickets.filter((t) => t.status === "AWAITING_APPROVAL").length,
     [tickets]
@@ -503,6 +639,18 @@ export function OpsPilotWorkspace({
       badgeTone?: "amber" | "neutral" | "emerald";
     }>;
   }> = [
+    {
+      section: "Get Started",
+      items: [
+        {
+          id: "guide",
+          label: "How to Use",
+          icon: BookOpen,
+          badge: "Guide",
+          badgeTone: "emerald",
+        },
+      ],
+    },
     {
       section: "Operations",
       items: [
@@ -573,34 +721,187 @@ export function OpsPilotWorkspace({
       ? "Local Policy Engine"
       : `${llmProvider.charAt(0).toUpperCase() + llmProvider.slice(1)} · ${modelName}`;
 
+  const brandDisplayName = businessProfile.companyName.trim() || "OpsPilot";
+  const isCustomBrand = brandDisplayName.toLowerCase() !== "opspilot";
+
+  const renderNavItems = (collapsed: boolean) => (
+    <nav className="flex-1 space-y-5 overflow-y-auto px-2 py-3">
+      {navGroups.map((group) => (
+        <div key={group.section}>
+          {!collapsed && (
+            <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-[#62666d]">
+              {group.section}
+            </div>
+          )}
+          <div className="space-y-0.5">
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const active = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  title={collapsed ? item.label : undefined}
+                  onClick={() => handleNavigate(item.id)}
+                  className={`relative flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                    active
+                      ? "bg-[#222428] text-[#f7f8f8]"
+                      : "text-[#8a8f98] hover:bg-[#191a1b] hover:text-[#d0d6e0]"
+                  }`}
+                >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-1 left-0 top-1 w-[2.5px] rounded-r bg-[#10b981]"
+                    />
+                  )}
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Icon
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        active ? "text-[#10b981]" : "text-[#8a8f98]"
+                      }`}
+                    />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </span>
+
+                  {!collapsed && item.badge && (
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                        item.badgeTone === "amber"
+                          ? "bg-[#f59e0b]/15 text-[#f59e0b]"
+                          : item.badgeTone === "emerald"
+                            ? "bg-[#10b981]/10 text-[#10b981]"
+                            : "bg-white/[0.05] text-[#8a8f98]"
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
+
   return (
     <div className="flex h-screen overflow-hidden bg-[#08090a] text-[#f7f8f8]">
       {/* ===================================================================
-          LEFT COLLAPSIBLE SIDEBAR (#0f1011)
+          MOBILE SLIDE-OVER NAVIGATION DRAWER (< md)
+         =================================================================== */}
+      <div
+        className={`fixed inset-0 z-40 md:hidden transition-opacity duration-200 ${
+          mobileNavOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+        }`}
+      >
+        <div
+          className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+          onClick={() => setMobileNavOpen(false)}
+        />
+        <aside
+          className={`relative flex h-full w-[264px] max-w-[82vw] flex-col border-r border-white/[0.08] bg-[#0f1011] shadow-2xl transition-transform duration-200 ease-out ${
+            mobileNavOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          <div className="flex h-12 items-center justify-between border-b border-white/[0.07] px-3">
+            <button
+              type="button"
+              onClick={() => handleNavigate("inbox")}
+              className="flex min-w-0 items-center gap-2 text-left"
+            >
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#10b981]/15 text-[#10b981]">
+                <ShieldCheck className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-sm font-semibold tracking-tight text-[#f7f8f8]">
+                    {brandDisplayName}
+                  </span>
+                  <span className="shrink-0 rounded border border-white/[0.07] bg-[#191a1b] px-1 py-0.5 font-mono text-[9px] text-[#8a8f98]">
+                    {businessProfile.defaultCurrency}
+                  </span>
+                </div>
+                {isCustomBrand && (
+                  <div className="truncate font-mono text-[9px] text-[#62666d]">
+                    Powered by OpsPilot v3.0
+                  </div>
+                )}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(false)}
+              aria-label="Close navigation menu"
+              className="rounded p-1 text-[#8a8f98] transition hover:bg-[#222428] hover:text-[#f7f8f8]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {renderNavItems(false)}
+
+          <div className="border-t border-white/[0.07] p-2">
+            <button
+              type="button"
+              onClick={() => handleNavigate("settings")}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left transition hover:bg-[#191a1b]"
+            >
+              {llmProvider === "local" ? (
+                <Cpu className="h-3.5 w-3.5 shrink-0 text-[#10b981]" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#10b981]" />
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#10b981]" />
+                  <span className="truncate text-[11px] font-medium text-[#d0d6e0]">
+                    {llmProvider === "local" ? "Local Policy Engine" : llmProvider.toUpperCase()}
+                  </span>
+                </div>
+                <div className="truncate font-mono text-[10px] text-[#62666d]">{modelName}</div>
+              </div>
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      {/* ===================================================================
+          LEFT COLLAPSIBLE DESKTOP SIDEBAR (#0f1011, md+)
          =================================================================== */}
       <aside
-        className={`flex shrink-0 flex-col border-r border-white/[0.07] bg-[#0f1011] transition-all duration-150 ${
-          sidebarCollapsed ? "w-[56px]" : "w-[228px]"
+        className={`hidden shrink-0 flex-col border-r border-white/[0.07] bg-[#0f1011] transition-all duration-150 md:flex ${
+          sidebarCollapsed ? "w-[56px]" : "w-[232px]"
         }`}
       >
         {/* Workspace Brand Header */}
         <div className="flex h-12 items-center justify-between border-b border-white/[0.07] px-3">
           <button
             type="button"
-            onClick={() => setActiveView("inbox")}
+            onClick={() => handleNavigate("inbox")}
+            title={brandDisplayName}
             className="flex min-w-0 items-center gap-2 text-left"
           >
             <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#10b981]/15 text-[#10b981]">
               <ShieldCheck className="h-4 w-4" />
             </div>
             {!sidebarCollapsed && (
-              <div className="flex items-center gap-1.5 truncate">
-                <span className="text-sm font-semibold tracking-tight text-[#f7f8f8]">
-                  OpsPilot
-                </span>
-                <span className="rounded border border-white/[0.07] bg-[#191a1b] px-1 py-0.5 font-mono text-[9px] text-[#8a8f98]">
-                  v3.0
-                </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 truncate">
+                  <span className="truncate text-sm font-semibold tracking-tight text-[#f7f8f8]">
+                    {brandDisplayName}
+                  </span>
+                  <span className="shrink-0 rounded border border-white/[0.07] bg-[#191a1b] px-1 py-0.5 font-mono text-[9px] text-[#8a8f98]">
+                    v3.0
+                  </span>
+                </div>
+                {isCustomBrand && (
+                  <div className="truncate font-mono text-[9px] text-[#62666d]">
+                    OpsPilot · {businessProfile.defaultCurrency}
+                  </div>
+                )}
               </div>
             )}
           </button>
@@ -620,65 +921,13 @@ export function OpsPilotWorkspace({
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 space-y-5 overflow-y-auto px-2 py-3">
-          {navGroups.map((group) => (
-            <div key={group.section}>
-              {!sidebarCollapsed && (
-                <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-[#62666d]">
-                  {group.section}
-                </div>
-              )}
-              <div className="space-y-0.5">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeView === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      title={sidebarCollapsed ? item.label : undefined}
-                      onClick={() => setActiveView(item.id)}
-                      className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium transition ${
-                        active
-                          ? "bg-[#222428] text-[#f7f8f8]"
-                          : "text-[#8a8f98] hover:bg-[#191a1b] hover:text-[#d0d6e0]"
-                      }`}
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <Icon
-                          className={`h-3.5 w-3.5 shrink-0 ${
-                            active ? "text-[#10b981]" : "text-[#8a8f98]"
-                          }`}
-                        />
-                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                      </span>
-
-                      {!sidebarCollapsed && item.badge && (
-                        <span
-                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                            item.badgeTone === "amber"
-                              ? "bg-[#f59e0b]/15 text-[#f59e0b]"
-                              : item.badgeTone === "emerald"
-                                ? "bg-[#10b981]/10 text-[#10b981]"
-                                : "bg-white/[0.05] text-[#8a8f98]"
-                          }`}
-                        >
-                          {item.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </nav>
+        {renderNavItems(sidebarCollapsed)}
 
         {/* Sidebar Footer: Active Inference Engine Indicator */}
         <div className="border-t border-white/[0.07] p-2">
           <button
             type="button"
-            onClick={() => setActiveView("settings")}
+            onClick={() => handleNavigate("settings")}
             title={engineLabel}
             className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left transition hover:bg-[#191a1b]"
           >
@@ -707,56 +956,81 @@ export function OpsPilotWorkspace({
          =================================================================== */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Breadcrumb & Command Bar */}
-        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-white/[0.07] bg-[#08090a] px-4">
-          {/* Breadcrumb */}
-          <div className="flex min-w-0 items-center gap-1.5 text-xs">
-            <span className="text-[#62666d]">OpsPilot</span>
-            <ChevronRight className="h-3 w-3 text-[#62666d]" />
-            <span className="font-medium text-[#f7f8f8]">{VIEW_LABELS[activeView]}</span>
-            {activeView === "inbox" && selectedTicket && (
-              <>
-                <ChevronRight className="hidden h-3 w-3 text-[#62666d] sm:inline" />
-                <span className="hidden truncate font-mono text-[11px] text-[#8a8f98] sm:inline">
-                  {selectedTicket.input.orderId ?? selectedTicket.id}
-                </span>
-              </>
-            )}
+        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] bg-[#08090a] px-3 sm:px-4">
+          {/* Mobile Hamburger + Breadcrumb */}
+          <div className="flex min-w-0 items-center gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation menu"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-[#0f1011] text-[#d0d6e0] transition hover:bg-[#191a1b] md:hidden"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="hidden truncate text-[#62666d] sm:inline">{brandDisplayName}</span>
+              <ChevronRight className="hidden h-3 w-3 shrink-0 text-[#62666d] sm:inline" />
+              <span className="truncate font-medium text-[#f7f8f8]">{VIEW_LABELS[activeView]}</span>
+              {activeView === "inbox" && selectedTicket && (
+                <>
+                  <ChevronRight className="hidden h-3 w-3 shrink-0 text-[#62666d] lg:inline" />
+                  <span className="hidden truncate font-mono text-[11px] text-[#8a8f98] lg:inline">
+                    {selectedTicket.input.orderId ?? selectedTicket.id}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
 
-          {/* Right Controls: Cmd+K Search + Context Action */}
-          <div className="flex items-center gap-2">
+          {/* Right Controls: Customize Business + Cmd+K + Auto-Triage / New Ticket */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => handleNavigate("settings")}
+              title="Customize OpsPilot for your own business (brand, currency, tone & policy note)"
+              className="hidden items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0f1011] px-2.5 py-1.5 text-xs text-[#d0d6e0] transition hover:border-[#10b981]/40 hover:bg-[#191a1b] lg:inline-flex"
+            >
+              <Building2 className="h-3.5 w-3.5 text-[#10b981]" />
+              <span className="max-w-[130px] truncate">
+                {isCustomBrand ? brandDisplayName : "Customize Business"}
+              </span>
+              <span className="rounded bg-[#10b981]/10 px-1 py-0.5 font-mono text-[10px] text-[#10b981]">
+                {businessProfile.defaultCurrency}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
-              className="inline-flex items-center gap-2 rounded-md border border-white/[0.07] bg-[#0f1011] px-2.5 py-1.5 text-xs text-[#8a8f98] transition hover:bg-[#191a1b] hover:text-[#d0d6e0]"
+              className="inline-flex items-center gap-2 rounded-md border border-white/[0.07] bg-[#0f1011] px-2 py-1.5 text-xs text-[#8a8f98] transition hover:bg-[#191a1b] hover:text-[#d0d6e0] sm:px-2.5"
             >
               <Search className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Search or command...</span>
+              <span className="hidden xl:inline">Search or command...</span>
               <kbd className="rounded border border-white/[0.07] bg-[#191a1b] px-1.5 py-0.5 font-mono text-[10px] text-[#8a8f98]">
                 ⌘K
               </kbd>
             </button>
 
-            {pendingCount > 0 && activeView === "inbox" ? (
+            {pendingCount > 0 && activeView === "inbox" && (
               <button
                 type="button"
                 disabled={isBatchRunning || isRunning}
                 onClick={handleBatchAutoTriage}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#10b981] px-3 py-1.5 text-xs font-medium text-[#08090a] transition hover:bg-[#34d399] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#10b981]/35 bg-[#10b981]/10 px-2.5 py-1.5 text-xs font-medium text-[#10b981] transition hover:bg-[#10b981]/20 disabled:opacity-50"
               >
                 <Play className="h-3 w-3 fill-current" />
                 <span className="hidden sm:inline">Auto-Triage ({pendingCount})</span>
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setActiveView("import")}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#10b981] px-3 py-1.5 text-xs font-medium text-[#08090a] transition hover:bg-[#34d399]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">New Ticket</span>
-              </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => handleNavigate("import")}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#10b981] px-2.5 py-1.5 text-xs font-medium text-[#08090a] transition hover:bg-[#34d399] sm:px-3"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">New Ticket</span>
+            </button>
           </div>
         </header>
 
@@ -776,10 +1050,23 @@ export function OpsPilotWorkspace({
 
         {/* Active View Surface */}
         <main className="min-h-0 flex-1 overflow-y-auto bg-[#08090a]">
+          {activeView === "guide" && (
+            <HowToUseView
+              businessProfile={businessProfile}
+              llmProvider={llmProvider}
+              modelName={modelName}
+              pendingCount={pendingCount}
+              awaitingCount={awaitingCount}
+              onNavigate={handleNavigate}
+              onOpenCommandPalette={() => setCmdOpen(true)}
+            />
+          )}
+
           {activeView === "inbox" && (
             <IncidentInboxView
               tickets={tickets}
               selectedTicketId={selectedTicketId}
+              businessProfile={businessProfile}
               isRunning={isRunning}
               isBatchRunning={isBatchRunning}
               batchProgress={batchProgress}
@@ -790,8 +1077,9 @@ export function OpsPilotWorkspace({
               onBatchTriage={handleBatchAutoTriage}
               onToggleTelemetry={() => setShowTelemetry((s) => !s)}
               onDecision={(p) => void handleDecision(p)}
-              onOpenImport={() => setActiveView("import")}
-              onOpenWebhooks={() => setActiveView("integrations")}
+              onOpenImport={() => handleNavigate("import")}
+              onOpenWebhooks={() => handleNavigate("integrations")}
+              onOpenBusinessSetup={() => handleNavigate("settings")}
             />
           )}
 
@@ -820,6 +1108,13 @@ export function OpsPilotWorkspace({
 
           {activeView === "settings" && (
             <SettingsView
+              businessProfile={businessProfile}
+              policy={policy}
+              onSaveBusinessProfile={handleSaveBusinessProfile}
+              onApplyStarterTemplate={handleApplyStarterTemplate}
+              onExportWorkspaceConfig={handleExportWorkspaceConfig}
+              onImportWorkspaceConfig={handleImportWorkspaceConfig}
+              onResetDefaults={handleResetWorkspaceDefaults}
               provider={llmProvider}
               model={modelName}
               apiKey={apiKey}
@@ -837,7 +1132,7 @@ export function OpsPilotWorkspace({
         tickets={tickets}
         pendingCount={pendingCount}
         hasActiveSession={Boolean(selectedTicket?.session)}
-        onNavigate={(v) => setActiveView(v)}
+        onNavigate={handleNavigate}
         onSelectTicket={(id) => setSelectedTicketId(id)}
         onBatchTriage={handleBatchAutoTriage}
         onExportPostMortem={() => {

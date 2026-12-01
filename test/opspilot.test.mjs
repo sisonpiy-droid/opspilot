@@ -523,3 +523,36 @@ test("17. Reproducible ablation modes demonstrate real safety delta between Base
   assert.equal(l3Dup.status, "RESOLVED"); // L3 pays duplicate ₹3,200 refund!
   assert.equal(v3Dup.status, "BLOCKED_SAFE"); // V3 L2 blocks duplicate refund!
 });
+
+test("18. BusinessProfile customization appears in generated customer replies & SEV post-mortems", async () => {
+  const businessProfile = {
+    companyName: "NordicPay Cloud",
+    supportTeamName: "NordicPay Reliability Desk",
+    defaultCurrency: "EUR",
+    replyTone: "enterprise",
+    customPolicyNote: "SEPA instant refunds settle within 24 hours per EU PSD2 SLA.",
+  };
+
+  const session = await runTriageLoop(findPreset("low-value-auto-refund"), {
+    autoRefundLimitInr: 5000,
+    forceDeterministic: true,
+    businessProfile,
+  });
+
+  assert.equal(session.status, "RESOLVED");
+  assert.equal(session.businessProfile?.companyName, "NordicPay Cloud");
+  assert.equal(session.businessProfile?.defaultCurrency, "EUR");
+
+  // Customer reply reflects brand, currency symbol (€), sign-off, tone, and custom policy note
+  assert.ok(session.customerReply.finalReply.includes("NordicPay Cloud"));
+  assert.ok(session.customerReply.finalReply.includes("NordicPay Reliability Desk"));
+  assert.ok(session.customerReply.finalReply.includes("€"));
+  assert.ok(session.customerReply.finalReply.includes("SEPA instant refunds settle within 24 hours"));
+
+  // Post-mortem Markdown reflects custom brand header, desk, currency, and policy note
+  const md = buildPostMortemMarkdown(session);
+  assert.ok(md.includes("# NordicPay Cloud — Blameless SEV Post-Mortem"));
+  assert.ok(md.includes("NordicPay Reliability Desk"));
+  assert.ok(md.includes("`EUR`"));
+  assert.ok(md.includes("SEPA instant refunds settle within 24 hours"));
+});

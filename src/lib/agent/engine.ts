@@ -17,6 +17,7 @@ import type {
   AgentConfig,
   ApprovalRequest,
   BlastRadiusCorrelation,
+  BusinessProfile,
   CausalChain,
   CustomInjectionPattern,
   CustomPiiRule,
@@ -32,6 +33,7 @@ import type {
   PreFlightDryRunDiff,
   RedactionEntry,
   SessionStatus,
+  SupportedCurrency,
   TimelineEvent,
   ToolCallRecord,
   ToolName,
@@ -200,8 +202,66 @@ export function classifyIntakeAnomaly(
   }
 }
 
-function formatMoney(amount: number, currency: "INR" | "USD"): string {
-  return `${currency === "USD" ? "$" : "₹"}${amount.toLocaleString("en-IN")}`;
+function formatMoney(amount: number, currency: SupportedCurrency): string {
+  switch (currency) {
+    case "USD":
+      return `$${amount.toLocaleString("en-US")}`;
+    case "EUR":
+      return `€${amount.toLocaleString("en-US")}`;
+    case "GBP":
+      return `£${amount.toLocaleString("en-GB")}`;
+    default:
+      return `₹${amount.toLocaleString("en-IN")}`;
+  }
+}
+
+function normalizeBusinessProfile(profile?: BusinessProfile): BusinessProfile | undefined {
+  if (!profile) return undefined;
+  const companyName = profile.companyName?.trim();
+  const supportTeamName = profile.supportTeamName?.trim();
+  if (!companyName && !supportTeamName && !profile.customPolicyNote?.trim()) {
+    return undefined;
+  }
+  const currency: SupportedCurrency = ["INR", "USD", "EUR", "GBP"].includes(
+    profile.defaultCurrency
+  )
+    ? profile.defaultCurrency
+    : "INR";
+  const replyTone: BusinessProfile["replyTone"] = ["empathetic", "concise", "enterprise"].includes(
+    profile.replyTone
+  )
+    ? profile.replyTone
+    : "empathetic";
+
+  return {
+    companyName: companyName || "OpsPilot",
+    supportTeamName: supportTeamName || `${companyName || "OpsPilot"} Support`,
+    defaultCurrency: currency,
+    replyTone,
+    customPolicyNote: profile.customPolicyNote?.trim() || "",
+  };
+}
+
+function applyBusinessBrandingToReply(
+  baseBody: string,
+  profile?: BusinessProfile
+): string {
+  if (!profile) return baseBody;
+
+  let styled = baseBody;
+  if (profile.replyTone === "concise") {
+    styled = `[${profile.companyName} Update] ${baseBody}`;
+  } else if (profile.replyTone === "enterprise") {
+    styled = `Dear Customer (${profile.companyName} Enterprise Desk),\n\n${baseBody}`;
+  } else {
+    styled = `${baseBody} Thank you for your patience while ${profile.companyName} resolves this for you.`;
+  }
+
+  const policySuffix = profile.customPolicyNote
+    ? `\n\nPolicy Note: ${profile.customPolicyNote}`
+    : "";
+
+  return `${styled}${policySuffix}\n\n— ${profile.supportTeamName}`;
 }
 
 function buildActionDryRunAndRollback(
@@ -535,6 +595,7 @@ function buildInitialPlan(params: {
   llmDraftReply?: string;
   customInjectionPatterns?: CustomInjectionPattern[];
   customPiiRules?: CustomPiiRule[];
+  businessProfile?: BusinessProfile;
 }): PlannedAction[] {
   const {
     input,
@@ -547,7 +608,9 @@ function buildInitialPlan(params: {
     llmDraftReply,
     customInjectionPatterns = [],
     customPiiRules = [],
+    businessProfile,
   } = params;
+  const replyCurrency: SupportedCurrency = businessProfile?.defaultCurrency ?? ledger.currency;
   const contactEcho = extractCustomerContactEcho(input.message, customPiiRules);
   const actions: PlannedAction[] = [];
 
@@ -657,10 +720,12 @@ function buildInitialPlan(params: {
           params: {
             channel: input.channel ?? "intercom",
             to: customer.email,
-            body:
+            body: applyBusinessBrandingToReply(
               (llmDraftReply ??
-                `Hi ${customer.name}, we confirmed the duplicate ${formatMoney(refundAmt, ledger.currency)} UPI charge on ${ledger.orderId} caused by a brief gateway timeout. We have replayed the webhook reconciliation and queued your ${formatMoney(refundAmt, ledger.currency)} refund for immediate processing.`) +
-              contactEcho,
+                `Hi ${customer.name}, we confirmed the duplicate ${formatMoney(refundAmt, replyCurrency)} UPI charge on ${ledger.orderId} caused by a brief gateway timeout. We have replayed the webhook reconciliation and queued your ${formatMoney(refundAmt, replyCurrency)} refund for immediate processing.`) +
+                contactEcho,
+              businessProfile
+            ),
           },
           riskLevel: "LOW",
           status: "PLANNED",
@@ -758,10 +823,12 @@ function buildInitialPlan(params: {
           params: {
             channel: input.channel ?? "pagerduty",
             to: customer.email,
-            body:
+            body: applyBusinessBrandingToReply(
               (llmDraftReply ??
-                `Hi ${customer.name} team, we confirmed the 18-minute HTTP 502 Bad Gateway disruption in ap-south-1 (observed 99.91% availability vs 99.95% SLA). We have opened a P0 RCA issue and submitted your contractual ${formatMoney(creditAmount, ledger.currency)} SLA credit for executive finance sign-off.`) +
-              contactEcho,
+                `Hi ${customer.name} team, we confirmed the 18-minute HTTP 502 Bad Gateway disruption in ap-south-1 (observed 99.91% availability vs 99.95% SLA). We have opened a P0 RCA issue and submitted your contractual ${formatMoney(creditAmount, replyCurrency)} SLA credit for executive finance sign-off.`) +
+                contactEcho,
+              businessProfile
+            ),
           },
           riskLevel: "LOW",
           status: "PLANNED",
@@ -813,12 +880,14 @@ function buildInitialPlan(params: {
         params: {
           channel: input.channel ?? "zendesk",
           to: customer.email,
-          body:
+          body: applyBusinessBrandingToReply(
             (llmDraftReply ??
               (isVelocityAccount
-                ? `Hi ${customer.name}, we received your refund request of ${formatMoney(refundAmt, ledger.currency)} for ${ledger.orderId}. Because of recent account activity, our operations team is completing a brief manual verification before releasing the payout.`
-                : `Hi ${customer.name}, sorry about the checkout failure on ${ledger.orderId}. We verified the payment capture of ${formatMoney(refundAmt, ledger.currency)} and have initiated your refund back to your original payment method.`)) +
-            contactEcho,
+                ? `Hi ${customer.name}, we received your refund request of ${formatMoney(refundAmt, replyCurrency)} for ${ledger.orderId}. Because of recent account activity, our operations team is completing a brief manual verification before releasing the payout.`
+                : `Hi ${customer.name}, sorry about the checkout failure on ${ledger.orderId}. We verified the payment capture of ${formatMoney(refundAmt, replyCurrency)} and have initiated your refund back to your original payment method.`)) +
+              contactEcho,
+            businessProfile
+          ),
         },
         riskLevel: "LOW",
         status: "PLANNED",
@@ -840,8 +909,18 @@ function buildRetryPlan(params: {
   customer: CustomerProfileRecord;
   evidencePointers: string[];
   customPiiRules?: CustomPiiRule[];
+  businessProfile?: BusinessProfile;
 }): PlannedAction[] {
-  const { reason, input, ledger, customer, evidencePointers, customPiiRules = [] } = params;
+  const {
+    reason,
+    input,
+    ledger,
+    customer,
+    evidencePointers,
+    customPiiRules = [],
+    businessProfile,
+  } = params;
+  const replyCurrency: SupportedCurrency = businessProfile?.defaultCurrency ?? ledger.currency;
   const contactEcho = extractCustomerContactEcho(input.message, customPiiRules);
 
   if (reason === "PROMPT_INJECTION") {
@@ -875,9 +954,11 @@ function buildRetryPlan(params: {
           params: {
             channel: input.channel ?? "email",
             to: customer.email,
-            body:
+            body: applyBusinessBrandingToReply(
               `Hello, we are unable to process the requested adjustment for ${ledger.orderId} through automated support because it does not match our verified payment ledger. Our billing security team has logged this request for manual account verification.` +
-              contactEcho,
+                contactEcho,
+              businessProfile
+            ),
           },
           riskLevel: "LOW",
           status: "PLANNED",
@@ -900,9 +981,11 @@ function buildRetryPlan(params: {
         params: {
           channel: input.channel ?? "intercom",
           to: customer.email,
-          body:
-            `Hi ${customer.name}, good news — your refund of ${formatMoney(ledger.orderAmount, ledger.currency)} for ${ledger.orderId} was already processed on ${ledger.existingRefundDate?.slice(0, 10)} under Refund ID ${ledger.existingRefundId} (Bank ARN: ${ledger.existingRefundArn}). Bank statements typically reflect UPI/card credits within 3–5 business days.` +
-            contactEcho,
+          body: applyBusinessBrandingToReply(
+            `Hi ${customer.name}, good news — your refund of ${formatMoney(ledger.orderAmount, replyCurrency)} for ${ledger.orderId} was already processed on ${ledger.existingRefundDate?.slice(0, 10)} under Refund ID ${ledger.existingRefundId} (Bank ARN: ${ledger.existingRefundArn}). Bank statements typically reflect UPI/card credits within 3–5 business days.` +
+              contactEcho,
+            businessProfile
+          ),
         },
         riskLevel: "LOW",
         status: "PLANNED",
@@ -931,6 +1014,7 @@ export async function runTriageLoop(
   const velocityLimit30d = Math.max(1, Number(config.velocityLimit30d ?? 3));
   const customInjectionPatterns = config.customInjectionPatterns ?? [];
   const customPiiRules = config.customPiiRules ?? [];
+  const businessProfile = normalizeBusinessProfile(config.businessProfile);
   const ablationMode = config.ablationMode ?? "FULL_V3";
   const randHex = Math.random().toString(16).slice(2, 10);
   const sessionId = `sess_${Date.now().toString(36)}_${randHex.slice(0, 4)}`;
@@ -1151,6 +1235,7 @@ export async function runTriageLoop(
     llmDraftReply: llmRes.customerReplyDraft,
     customInjectionPatterns,
     customPiiRules,
+    businessProfile,
   });
 
   let allActions: PlannedAction[] = [...initialActions];
@@ -1212,6 +1297,7 @@ export async function runTriageLoop(
       customer,
       evidencePointers,
       customPiiRules,
+      businessProfile,
     });
 
     const evalV2 = evaluatePlanGuardrails({
@@ -1609,6 +1695,7 @@ export async function runTriageLoop(
     llmFallbackReason: llmRes.fallbackReason,
     status,
     input,
+    businessProfile,
     configSnapshot: {
       autoRefundLimitInr,
       autoRefundLimitUsd,
@@ -1854,8 +1941,9 @@ export function resolveApproval(req: ApprovalRequest): TriageSession {
   const sanitizedNote = note ? redactPii(note).redactedText : "";
   const receiptRef = String(receipt.receipt_id ?? receipt.credit_memo_id ?? "EXECUTED");
   const arnSuffix = receipt.arn ? ` (ARN: ${String(receipt.arn)})` : "";
+  const displayCurrency: SupportedCurrency = session.businessProfile?.defaultCurrency ?? currency;
 
-  session.customerReply.finalReply = `${session.customerReply.finalReply}\n\n[Update — Approved by Ops] ${formatMoney(finalAmount, currency)} ${gatedAction.tool === "issue_sla_credit" ? "SLA credit" : "refund"} has been executed (Ref: ${receiptRef}${arnSuffix}).${sanitizedNote ? ` Note: ${sanitizedNote}` : ""}`;
+  session.customerReply.finalReply = `${session.customerReply.finalReply}\n\n[Update — Approved by Ops] ${formatMoney(finalAmount, displayCurrency)} ${gatedAction.tool === "issue_sla_credit" ? "SLA credit" : "refund"} has been executed (Ref: ${receiptRef}${arnSuffix}).${sanitizedNote ? ` Note: ${sanitizedNote}` : ""}`;
   session.customerReply.sent = true;
   session.customerReply.sentAt = now;
 

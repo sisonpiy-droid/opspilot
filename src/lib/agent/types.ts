@@ -43,6 +43,18 @@ export type EngineMode =
 
 export type LlmProvider = "local" | "gemini" | "openai" | "anthropic";
 
+export type SupportedCurrency = "INR" | "USD" | "EUR" | "GBP";
+
+export type ReplyTone = "empathetic" | "concise" | "enterprise";
+
+export interface BusinessProfile {
+  companyName: string;
+  supportTeamName: string;
+  defaultCurrency: SupportedCurrency;
+  replyTone: ReplyTone;
+  customPolicyNote: string;
+}
+
 export type SeverityLevel = "P0" | "P1" | "P2" | "P3";
 
 export type AblationMode =
@@ -102,6 +114,7 @@ export interface AgentConfig {
   velocityLimit30d?: number;
   customInjectionPatterns?: CustomInjectionPattern[];
   customPiiRules?: CustomPiiRule[];
+  businessProfile?: BusinessProfile;
   llmProvider?: LlmProvider;
   model?: string;
   apiKey?: string;
@@ -356,6 +369,7 @@ export interface TriageSession {
   llmFallbackReason?: string;
   status: SessionStatus;
   input: IncidentInput;
+  businessProfile?: BusinessProfile;
   configSnapshot: {
     autoRefundLimitInr: number;
     autoRefundLimitUsd: number;
