@@ -29,7 +29,7 @@ function statusDotColor(status: string): string {
     status === "REJECTED" ||
     status === "FAILED"
   ) {
-    return "bg-[#ef4444]";
+    return "bg-[#F43F5E]";
   }
   if (
     status === "AWAITING_APPROVAL" ||
@@ -37,9 +37,9 @@ function statusDotColor(status: string): string {
     status === "ROLLED_BACK" ||
     status === "REDACTED"
   ) {
-    return "bg-[#f59e0b]";
+    return "bg-[#F59E0B]";
   }
-  return "bg-[#10b981]";
+  return "bg-[#10B981]";
 }
 
 export function AuditLedgerView({ entries }: AuditLedgerViewProps) {
@@ -90,18 +90,18 @@ export function AuditLedgerView({ entries }: AuditLedgerViewProps) {
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/15 pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-lg font-semibold tracking-tight text-[#f7f8f8]">
+            <h1 className="font-display text-lg font-bold tracking-tight text-slate-100">
               Immutable Compliance Audit Ledger
             </h1>
-            <span className="inline-flex items-center gap-1 rounded border border-white/[0.07] bg-[#191a1b] px-2 py-0.5 font-mono text-[10px] text-[#8a8f98]">
-              <ShieldCheck className="h-3 w-3 text-[#10b981]" />
+            <span className="inline-flex items-center gap-1 rounded border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+              <ShieldCheck className="h-3 w-3 text-emerald-400" />
               APPEND-ONLY · {entries.length} EVENTS
             </span>
           </div>
-          <p className="mt-1 text-xs text-[#8a8f98]">
+          <p className="mt-1 text-xs text-slate-400">
             Every triage run, guardrail verdict, HITL Approve/Modify/Reject decision, rollback, and
             webhook dispatch is persisted locally for SOC2/ISO compliance export.
           </p>
@@ -111,7 +111,7 @@ export function AuditLedgerView({ entries }: AuditLedgerViewProps) {
           <button
             type="button"
             onClick={handleExportJson}
-            className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#191a1b] px-3 py-1.5 text-xs font-medium text-[#d0d6e0] transition hover:bg-[#222428] hover:text-[#f7f8f8]"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-800/90 bg-[#0B1116] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/35 hover:bg-[#101820] hover:text-slate-100"
           >
             <FileJson className="h-3.5 w-3.5" />
             Export JSON
@@ -119,7 +119,7 @@ export function AuditLedgerView({ entries }: AuditLedgerViewProps) {
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[#10b981] px-3 py-1.5 text-xs font-medium text-[#08090a] transition hover:bg-[#34d399]"
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#10B981] px-3 py-1.5 text-xs font-semibold text-[#05080B] transition hover:bg-[#34D399]"
           >
             <Download className="h-3.5 w-3.5" />
             Export Compliance CSV
@@ -130,13 +130,13 @@ export function AuditLedgerView({ entries }: AuditLedgerViewProps) {
       {/* Search + Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative min-w-[260px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#62666d]" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter by trace ID, session ID, actor, status, or summary..."
-            className="w-full rounded-md border border-white/[0.07] bg-[#0f1011] py-1.5 pl-9 pr-3 text-xs text-[#f7f8f8] placeholder-[#62666d] focus:border-[#10b981] focus:outline-none"
+            className="w-full rounded-md border border-slate-800/90 bg-[#0B1116] py-1.5 pl-9 pr-3 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
           />
         </div>
 
@@ -148,8 +148,8 @@ export function AuditLedgerView({ entries }: AuditLedgerViewProps) {
               onClick={() => setFilterType(f.id)}
               className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
                 filterType === f.id
-                  ? "border-[#10b981]/40 bg-[#10b981]/10 text-[#10b981]"
-                  : "border-white/[0.06] bg-[#0f1011] text-[#8a8f98] hover:text-[#d0d6e0]"
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                  : "border-slate-800/90 bg-[#0B1116] text-slate-400 hover:border-slate-700 hover:text-slate-200"
               }`}
             >
               {f.label}
@@ -159,16 +159,16 @@ export function AuditLedgerView({ entries }: AuditLedgerViewProps) {
       </div>
 
       {/* Ledger Table */}
-      <div className="overflow-hidden rounded-lg border border-white/[0.07] bg-[#0f1011]">
+      <div className="tactical-card overflow-hidden rounded-lg">
         {filtered.length === 0 ? (
-          <div className="py-12 text-center text-xs text-[#62666d]">
+          <div className="py-12 text-center text-xs text-slate-500">
             No audit entries match the current filter.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-white/[0.07] font-mono text-[10px] uppercase text-[#62666d]">
+                <tr className="border-b border-slate-800/90 bg-[#070C10]/80 font-mono text-[10px] uppercase text-slate-500">
                   <th className="w-7 px-3 py-2.5" />
                   <th className="py-2.5 pr-3">Timestamp</th>
                   <th className="py-2.5 pr-3">Event</th>
@@ -178,50 +178,50 @@ export function AuditLedgerView({ entries }: AuditLedgerViewProps) {
                   <th className="py-2.5 pr-4">Summary</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.05]">
+              <tbody className="divide-y divide-slate-800/70">
                 {filtered.map((entry) => {
                   const isOpen = expandedId === entry.id;
                   return (
                     <React.Fragment key={entry.id}>
                       <tr
                         onClick={() => setExpandedId(isOpen ? null : entry.id)}
-                        className="cursor-pointer transition hover:bg-[#191a1b]"
+                        className="cursor-pointer transition hover:bg-[#101820]"
                       >
-                        <td className="px-3 py-2.5 text-[#62666d]">
+                        <td className="px-3 py-2.5 text-slate-500">
                           {isOpen ? (
-                            <ChevronDown className="h-3.5 w-3.5" />
+                            <ChevronDown className="h-3.5 w-3.5 text-emerald-400" />
                           ) : (
                             <ChevronRight className="h-3.5 w-3.5" />
                           )}
                         </td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[11px] text-[#8a8f98]">
+                        <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[11px] tabular-nums text-slate-400">
                           {entry.timestamp.replace("T", " ").slice(0, 19)}Z
                         </td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[10px] text-[#d0d6e0]">
+                        <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[10px] text-slate-200">
                           {entry.eventType}
                         </td>
                         <td className="whitespace-nowrap py-2.5 pr-3">
-                          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#f7f8f8]">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-100">
                             <span
                               className={`h-1.5 w-1.5 rounded-full ${statusDotColor(entry.status)}`}
                             />
                             {entry.status}
                           </span>
                         </td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-[#8a8f98]">
+                        <td className="whitespace-nowrap py-2.5 pr-3 text-slate-400">
                           {entry.actor}
                         </td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[11px] text-[#62666d]">
+                        <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[11px] text-slate-500">
                           {entry.traceId ?? entry.sessionId ?? entry.ticketId ?? "—"}
                         </td>
-                        <td className="max-w-md truncate py-2.5 pr-4 text-[#d0d6e0]">
+                        <td className="max-w-md truncate py-2.5 pr-4 text-slate-200">
                           {entry.summary}
                         </td>
                       </tr>
                       {isOpen && (
-                        <tr className="bg-[#08090a]">
+                        <tr className="bg-[#070C10]">
                           <td colSpan={7} className="px-8 py-3">
-                            <pre className="overflow-x-auto rounded border border-white/[0.06] bg-[#0f1011] p-3 font-mono text-[11px] text-[#8a8f98]">
+                            <pre className="overflow-x-auto rounded border border-slate-800/90 bg-[#0B1116] p-3 font-mono text-[11px] text-slate-300">
                               {JSON.stringify(
                                 {
                                   id: entry.id,

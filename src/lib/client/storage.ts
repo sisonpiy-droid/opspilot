@@ -18,6 +18,7 @@ const KEYS = {
   WEBHOOK_DELIVERIES: "opspilot.v3.webhook_deliveries",
   MODEL_PREFS: "opspilot.v3.model_prefs",
   BUSINESS_PROFILE: "opspilot.v3.business_profile",
+  HAS_WORKED: "opspilot_v3_has_worked",
 } as const;
 
 export interface ModelPreferences {
@@ -267,6 +268,32 @@ export function loadBusinessProfile(): BusinessProfile {
 
 export function saveBusinessProfile(profile: BusinessProfile): void {
   safeWriteJson(KEYS.BUSINESS_PROFILE, profile);
+}
+
+export function loadHasWorked(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(KEYS.HAS_WORKED) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function saveHasWorked(hasWorked: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (hasWorked) {
+      window.localStorage.setItem(KEYS.HAS_WORKED, "true");
+    } else {
+      window.localStorage.removeItem(KEYS.HAS_WORKED);
+    }
+  } catch {
+    // Private browsing fallback
+  }
+}
+
+export function resetHasWorked(): void {
+  saveHasWorked(false);
 }
 
 export interface ExportedWorkspaceConfig {

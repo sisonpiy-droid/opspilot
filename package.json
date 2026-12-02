@@ -12,6 +12,7 @@
     "eval": "node eval/run-eval.mjs"
   },
   "dependencies": {
+    "gsap": "^3.15.1",
     "lucide-react": "^0.511.0",
     "next": "^15.3.2",
     "react": "^19.1.0",

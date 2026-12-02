@@ -330,27 +330,27 @@ export function CommandPalette({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl overflow-hidden rounded-xl border border-white/[0.08] bg-[#191a1b] shadow-2xl"
+        className="tactical-card w-full max-w-xl overflow-hidden rounded-xl shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2.5 border-b border-white/[0.07] px-3.5 py-3">
-          <Search className="h-4 w-4 text-[#8a8f98]" />
+        <div className="flex items-center gap-2.5 border-b border-slate-800/90 px-3.5 py-3">
+          <Search className="h-4 w-4 text-emerald-400" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to incident, run batch triage, edit policies, or configure models..."
-            className="w-full bg-transparent text-sm text-[#f7f8f8] placeholder-[#62666d] focus:outline-none"
+            className="w-full bg-transparent text-sm text-slate-100 placeholder-slate-500 focus:outline-none"
           />
-          <kbd className="rounded border border-white/[0.08] bg-[#0f1011] px-1.5 py-0.5 font-mono text-[10px] text-[#8a8f98]">
+          <kbd className="rounded border border-slate-800 bg-[#070C10] px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
             ESC
           </kbd>
         </div>
 
         <div className="max-h-[420px] overflow-y-auto p-1.5">
           {filtered.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[#62666d]">
+            <div className="py-10 text-center text-xs text-slate-500">
               No matching incidents or commands for &ldquo;{query}&rdquo;
             </div>
           ) : (
@@ -359,7 +359,7 @@ export function CommandPalette({
               if (groupItems.length === 0) return null;
               return (
                 <div key={groupName} className="mb-1.5 last:mb-0">
-                  <div className="px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-wider text-[#62666d]">
+                  <div className="px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                     {groupName}
                   </div>
                   {groupItems.map((item) => {
@@ -373,30 +373,32 @@ export function CommandPalette({
                         onMouseEnter={() => setSelectedIndex(globalIdx)}
                         onClick={item.onSelect}
                         className={`flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition ${
-                          isSelected ? "bg-[#222428] text-[#f7f8f8]" : "text-[#d0d6e0] hover:bg-[#222428]/60"
+                          isSelected
+                            ? "border border-emerald-500/25 bg-[#101820] text-slate-50"
+                            : "border border-transparent text-slate-300 hover:bg-[#101820]/60"
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
                           <Icon
                             className={`h-3.5 w-3.5 shrink-0 ${
-                              isSelected ? "text-[#10b981]" : "text-[#8a8f98]"
+                              isSelected ? "text-emerald-400" : "text-slate-400"
                             }`}
                           />
                           <div className="min-w-0">
                             <div className="truncate text-xs font-medium">{item.label}</div>
                             {item.sublabel && (
-                              <div className="truncate text-[11px] text-[#62666d]">
+                              <div className="truncate text-[11px] text-slate-500">
                                 {item.sublabel}
                               </div>
                             )}
                           </div>
                         </div>
                         {item.shortcut ? (
-                          <kbd className="shrink-0 rounded border border-white/[0.07] bg-[#0f1011] px-1.5 py-0.5 font-mono text-[10px] text-[#8a8f98]">
+                          <kbd className="shrink-0 rounded border border-slate-800 bg-[#070C10] px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
                             {item.shortcut}
                           </kbd>
                         ) : isSelected ? (
-                          <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-[#8a8f98]" />
+                          <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                         ) : null}
                       </button>
                     );
@@ -407,13 +409,13 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-white/[0.07] bg-[#0f1011] px-3.5 py-2 text-[11px] text-[#62666d]">
+        <div className="flex items-center justify-between border-t border-slate-800/90 bg-[#070C10] px-3.5 py-2 text-[11px] text-slate-500">
           <div className="flex items-center gap-3">
             <span>↑↓ Navigate</span>
             <span>↵ Select</span>
             <span>ESC Close</span>
           </div>
-          <span className="font-mono text-[10px] text-[#8a8f98]">OpsPilot Command Palette</span>
+          <span className="font-mono text-[10px] text-emerald-400/90">OpsPilot Command Palette</span>
         </div>
       </div>
     </div>

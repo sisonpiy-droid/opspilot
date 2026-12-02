@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "OpsPilot — Autonomous Support & Incident Operations Platform",
+  title: "OpsPilot — Tactical SRE & Autonomous Incident Operations Console",
   description:
     "Enterprise autonomous incident triage, editable 5-layer defense-in-depth guardrails, OpenTelemetry span tracing, HITL controls, and reproducible safety evaluations.",
 };
@@ -18,11 +18,11 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-screen bg-[#08090a] text-[#f7f8f8] antialiased selection:bg-[#10b981]/25 selection:text-[#f7f8f8]">
+      <body className="min-h-screen bg-[#05080B] text-slate-100 antialiased selection:bg-[#10B981]/25 selection:text-emerald-100">
         {children}
       </body>
     </html>

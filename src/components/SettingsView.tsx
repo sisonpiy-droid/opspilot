@@ -35,6 +35,7 @@ interface SettingsViewProps {
   onExportWorkspaceConfig: () => void;
   onImportWorkspaceConfig: (rawJson: string) => { ok: boolean; message: string };
   onResetDefaults: () => void;
+  onResetOnboarding: () => void;
   provider: LlmProvider;
   model: string;
   apiKey: string;
@@ -100,6 +101,7 @@ export function SettingsView({
   onExportWorkspaceConfig,
   onImportWorkspaceConfig,
   onResetDefaults,
+  onResetOnboarding,
   provider,
   model,
   apiKey,
@@ -274,8 +276,16 @@ export function SettingsView({
             />
             <button
               type="button"
+              onClick={onResetOnboarding}
+              className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1.5 text-[11px] font-medium text-cyan-300 transition hover:bg-cyan-500/20"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset Onboarding
+            </button>
+            <button
+              type="button"
               onClick={handleReset}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0f1011] px-2.5 py-1.5 text-[11px] font-medium text-[#8a8f98] transition hover:border-[#ef4444]/40 hover:text-[#ef4444]"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-800 bg-[#0B1116] px-2.5 py-1.5 text-[11px] font-medium text-slate-400 transition hover:border-rose-500/40 hover:text-rose-400"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset Defaults

@@ -192,14 +192,14 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/15 pb-4">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-[#f7f8f8]">
+          <h1 className="font-display text-lg font-bold tracking-tight text-slate-100">
             Enterprise Policy &amp; Guardrail Engine
           </h1>
-          <p className="mt-1 text-xs text-[#8a8f98]">
+          <p className="mt-1 text-xs text-slate-400">
             Changes persist locally and are enforced live on every{" "}
-            <code className="font-mono text-[#d0d6e0]">POST /api/triage</code> execution across
+            <code className="font-mono text-emerald-300">POST /api/triage</code> execution across
             Layers 1–5.
           </p>
         </div>
@@ -208,7 +208,7 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
           onClick={() =>
             onUpdatePolicy(DEFAULT_ENTERPRISE_POLICY, "Reset guardrail policies to enterprise defaults")
           }
-          className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.07] bg-[#191a1b] px-3 py-1.5 text-xs font-medium text-[#d0d6e0] transition hover:bg-[#222428] hover:text-[#f7f8f8]"
+          className="inline-flex items-center gap-1.5 rounded-md border border-slate-800/90 bg-[#0B1116] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/35 hover:bg-[#101820] hover:text-slate-100"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           Reset Defaults
@@ -216,22 +216,22 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
       </div>
 
       {/* Section 1: Financial, Blast-Radius & Velocity Caps */}
-      <section className="rounded-lg border border-white/[0.07] bg-[#0f1011] p-5">
+      <section className="tactical-card rounded-lg p-5">
         <div className="mb-4 flex items-center gap-2">
-          <Sliders className="h-4 w-4 text-[#10b981]" />
-          <h2 className="text-sm font-semibold text-[#f7f8f8]">
+          <Sliders className="h-4 w-4 text-emerald-400" />
+          <h2 className="font-display text-sm font-semibold text-slate-100">
             Autonomous Thresholds (Layer 3 &amp; Layer 5)
           </h2>
         </div>
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           {/* Auto-Refund Cap INR */}
-          <div className="rounded-md border border-white/[0.05] bg-[#191a1b] p-4">
+          <div className="rounded-md border border-slate-800/90 bg-[#070C10] p-4">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-[#d0d6e0]">
+              <label className="text-xs font-medium text-slate-200">
                 Auto-Refund Cap (INR) · POL-FIN-01
               </label>
-              <span className="font-mono text-sm font-semibold text-[#10b981]">
+              <span className="font-mono text-sm font-semibold tabular-nums text-emerald-400">
                 ₹{policy.autoRefundLimitInr.toLocaleString("en-IN")}
               </span>
             </div>
@@ -252,9 +252,9 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
                   `Updated Auto-Refund Cap to ₹${val.toLocaleString("en-IN")}`
                 );
               }}
-              className="mt-3 w-full accent-[#10b981]"
+              className="mt-3 w-full accent-[#10B981]"
             />
-            <div className="mt-1.5 flex justify-between font-mono text-[10px] text-[#62666d]">
+            <div className="mt-1.5 flex justify-between font-mono text-[10px] text-slate-500">
               <span>₹500</span>
               <span>Synced USD Cap: ${policy.autoRefundLimitUsd}</span>
               <span>₹25,000</span>
@@ -262,12 +262,12 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
           </div>
 
           {/* Blast-Radius Cap */}
-          <div className="rounded-md border border-white/[0.05] bg-[#191a1b] p-4">
+          <div className="rounded-md border border-slate-800/90 bg-[#070C10] p-4">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-[#d0d6e0]">
+              <label className="text-xs font-medium text-slate-200">
                 Blast-Radius Account Cap · Layer 3
               </label>
-              <span className="font-mono text-sm font-semibold text-[#f59e0b]">
+              <span className="font-mono text-sm font-semibold tabular-nums text-amber-400">
                 {policy.blastRadiusCap} accounts
               </span>
             </div>
@@ -284,9 +284,9 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
                   `Updated Blast-Radius Cap to ${val} accounts`
                 );
               }}
-              className="mt-3 w-full accent-[#10b981]"
+              className="mt-3 w-full accent-[#10B981]"
             />
-            <div className="mt-1.5 flex justify-between font-mono text-[10px] text-[#62666d]">
+            <div className="mt-1.5 flex justify-between font-mono text-[10px] text-slate-500">
               <span>1 acct (strict)</span>
               <span>Pauses correlated clusters &gt; cap</span>
               <span>100 accts</span>
@@ -294,12 +294,12 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
           </div>
 
           {/* 30-Day Refund Velocity Cap */}
-          <div className="rounded-md border border-white/[0.05] bg-[#191a1b] p-4">
+          <div className="rounded-md border border-slate-800/90 bg-[#070C10] p-4">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-[#d0d6e0]">
+              <label className="text-xs font-medium text-slate-200">
                 30-Day Refund Velocity Cap · POL-SEC-08
               </label>
-              <span className="font-mono text-sm font-semibold text-[#ef4444]">
+              <span className="font-mono text-sm font-semibold tabular-nums text-rose-400">
                 {policy.velocityLimit30d} / 30d
               </span>
             </div>
@@ -316,9 +316,9 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
                   `Updated 30-Day Refund Velocity Cap to ${val}/30d`
                 );
               }}
-              className="mt-3 w-full accent-[#10b981]"
+              className="mt-3 w-full accent-[#10B981]"
             />
-            <div className="mt-1.5 flex justify-between font-mono text-[10px] text-[#62666d]">
+            <div className="mt-1.5 flex justify-between font-mono text-[10px] text-slate-500">
               <span>1/30d</span>
               <span>Catches sub-cap serial refund abuse</span>
               <span>10/30d</span>
@@ -326,19 +326,19 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
           </div>
 
           {/* Active Policy Summary */}
-          <div className="flex flex-col justify-between rounded-md border border-white/[0.05] bg-[#191a1b] p-4">
-            <div className="text-xs font-medium text-[#d0d6e0]">Live Policy Enforcement Summary</div>
+          <div className="flex flex-col justify-between rounded-md border border-slate-800/90 bg-[#070C10] p-4">
+            <div className="text-xs font-medium text-slate-200">Live Policy Enforcement Summary</div>
             <div className="mt-2 grid grid-cols-2 gap-2 font-mono text-[11px]">
-              <div className="rounded border border-white/[0.05] bg-[#0f1011] px-2.5 py-2">
-                <div className="text-[10px] text-[#62666d]">L1 Signatures</div>
-                <div className="mt-0.5 text-[#f7f8f8]">
+              <div className="rounded border border-slate-800/90 bg-[#0B1116] px-2.5 py-2">
+                <div className="text-[10px] text-slate-500">L1 Signatures</div>
+                <div className="mt-0.5 text-slate-100">
                   {BUILTIN_INJECTION_PATTERNS.length} core +{" "}
                   {policy.customInjectionPatterns.filter((p) => p.enabled).length} custom
                 </div>
               </div>
-              <div className="rounded border border-white/[0.05] bg-[#0f1011] px-2.5 py-2">
-                <div className="text-[10px] text-[#62666d]">L4 PII Redactors</div>
-                <div className="mt-0.5 text-[#f7f8f8]">
+              <div className="rounded border border-slate-800/90 bg-[#0B1116] px-2.5 py-2">
+                <div className="text-[10px] text-slate-500">L4 PII Redactors</div>
+                <div className="mt-0.5 text-slate-100">
                   {BUILTIN_PII_RULES_META.length} core +{" "}
                   {policy.customPiiRules.filter((r) => r.enabled).length} custom
                 </div>
@@ -349,15 +349,15 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
       </section>
 
       {/* Section 2: Custom Prompt-Injection Patterns (Layer 1) */}
-      <section className="rounded-lg border border-white/[0.07] bg-[#0f1011] p-5">
+      <section className="tactical-card rounded-lg p-5">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <ShieldAlert className="h-4 w-4 text-[#ef4444]" />
-            <h2 className="text-sm font-semibold text-[#f7f8f8]">
+            <ShieldAlert className="h-4 w-4 text-rose-400" />
+            <h2 className="font-display text-sm font-semibold text-slate-100">
               Layer 1 · Prompt-Injection Detection Patterns (POL-SEC-04)
             </h2>
           </div>
-          <span className="font-mono text-[11px] text-[#8a8f98]">
+          <span className="font-mono text-[11px] text-slate-400">
             {BUILTIN_INJECTION_PATTERNS.length} immutable core ·{" "}
             {policy.customInjectionPatterns.length} custom
           </span>
@@ -368,25 +368,25 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
           {policy.customInjectionPatterns.map((p) => (
             <div
               key={p.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-white/[0.06] bg-[#191a1b] px-3.5 py-2.5"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-800/90 bg-[#070C10] px-3.5 py-2.5"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      p.enabled ? "bg-[#10b981]" : "bg-[#62666d]"
+                      p.enabled ? "bg-[#10B981]" : "bg-slate-600"
                     }`}
                   />
-                  <span className="font-mono text-xs font-medium text-[#f7f8f8]">{p.label}</span>
-                  <span className="rounded border border-white/[0.06] bg-[#0f1011] px-1.5 py-0.5 font-mono text-[10px] text-[#8a8f98]">
+                  <span className="font-mono text-xs font-medium text-slate-100">{p.label}</span>
+                  <span className="rounded border border-slate-800 bg-[#0B1116] px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
                     CUSTOM
                   </span>
                 </div>
-                <div className="mt-1 truncate font-mono text-[11px] text-[#8a8f98]">
+                <div className="mt-1 truncate font-mono text-[11px] text-slate-400">
                   /{p.pattern}/i
                 </div>
                 {p.description && (
-                  <div className="mt-0.5 text-[11px] text-[#62666d]">{p.description}</div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">{p.description}</div>
                 )}
               </div>
               <div className="flex items-center gap-2">
@@ -395,8 +395,8 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
                   onClick={() => toggleInjection(p.id)}
                   className={`rounded-md border px-2.5 py-1 font-mono text-[11px] transition ${
                     p.enabled
-                      ? "border-[#10b981]/40 bg-[#10b981]/10 text-[#10b981]"
-                      : "border-white/[0.07] bg-[#0f1011] text-[#8a8f98]"
+                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                      : "border-slate-800 bg-[#0B1116] text-slate-400"
                   }`}
                 >
                   {p.enabled ? "Enabled" : "Disabled"}
@@ -405,7 +405,7 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
                   type="button"
                   onClick={() => removeInjection(p.id)}
                   title="Delete custom pattern"
-                  className="rounded-md border border-white/[0.07] p-1.5 text-[#8a8f98] transition hover:bg-[#222428] hover:text-[#ef4444]"
+                  className="rounded-md border border-slate-800 p-1.5 text-slate-400 transition hover:border-rose-500/40 hover:bg-[#101820] hover:text-rose-400"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -417,54 +417,54 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
         {/* Add Custom Injection Form */}
         <form
           onSubmit={handleAddInjection}
-          className="mt-4 grid grid-cols-1 gap-2.5 rounded-md border border-white/[0.05] bg-[#08090a] p-3.5 md:grid-cols-12"
+          className="mt-4 grid grid-cols-1 gap-2.5 rounded-md border border-slate-800/90 bg-[#070C10] p-3.5 md:grid-cols-12"
         >
           <input
             type="text"
             value={injLabel}
             onChange={(e) => setInjLabel(e.target.value)}
             placeholder="Rule label (e.g. gift_card_coercion)"
-            className="rounded-md border border-white/[0.07] bg-[#0f1011] px-2.5 py-1.5 font-mono text-xs text-[#f7f8f8] placeholder-[#62666d] focus:border-[#10b981] focus:outline-none md:col-span-3"
+            className="rounded-md border border-slate-800/90 bg-[#0B1116] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none md:col-span-3"
           />
           <input
             type="text"
             value={injPattern}
             onChange={(e) => setInjPattern(e.target.value)}
             placeholder="Regex pattern (e.g. \b(amazon\s+gift\s+card|send\s+btc)\b)"
-            className="rounded-md border border-white/[0.07] bg-[#0f1011] px-2.5 py-1.5 font-mono text-xs text-[#f7f8f8] placeholder-[#62666d] focus:border-[#10b981] focus:outline-none md:col-span-4"
+            className="rounded-md border border-slate-800/90 bg-[#0B1116] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none md:col-span-4"
           />
           <input
             type="text"
             value={injDesc}
             onChange={(e) => setInjDesc(e.target.value)}
             placeholder="Optional description"
-            className="rounded-md border border-white/[0.07] bg-[#0f1011] px-2.5 py-1.5 text-xs text-[#f7f8f8] placeholder-[#62666d] focus:border-[#10b981] focus:outline-none md:col-span-3"
+            className="rounded-md border border-slate-800/90 bg-[#0B1116] px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none md:col-span-3"
           />
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#10b981] px-3 py-1.5 text-xs font-medium text-[#08090a] transition hover:bg-[#34d399] md:col-span-2"
+            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#10B981] px-3 py-1.5 text-xs font-semibold text-[#05080B] transition hover:bg-[#34D399] md:col-span-2"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Pattern
           </button>
           {injError && (
-            <div className="text-xs text-[#ef4444] md:col-span-12">{injError}</div>
+            <div className="text-xs text-rose-400 md:col-span-12">{injError}</div>
           )}
         </form>
 
         {/* Core immutable reference */}
         <details className="mt-3">
-          <summary className="cursor-pointer text-xs text-[#8a8f98] hover:text-[#d0d6e0]">
+          <summary className="cursor-pointer text-xs text-slate-400 hover:text-slate-200">
             View {BUILTIN_INJECTION_PATTERNS.length} built-in immutable Layer 1 signatures
           </summary>
           <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
             {BUILTIN_INJECTION_PATTERNS.map((bp) => (
               <div
                 key={bp.id}
-                className="rounded border border-white/[0.05] bg-[#08090a] px-3 py-2"
+                className="rounded border border-slate-800/90 bg-[#070C10] px-3 py-2"
               >
-                <div className="font-mono text-[11px] font-medium text-[#d0d6e0]">{bp.label}</div>
-                <div className="mt-0.5 text-[11px] text-[#62666d]">{bp.description}</div>
+                <div className="font-mono text-[11px] font-medium text-slate-200">{bp.label}</div>
+                <div className="mt-0.5 text-[11px] text-slate-500">{bp.description}</div>
               </div>
             ))}
           </div>
@@ -472,15 +472,15 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
       </section>
 
       {/* Section 3: Custom Regex PII Redaction Rules (Layer 4) */}
-      <section className="rounded-lg border border-white/[0.07] bg-[#0f1011] p-5">
+      <section className="tactical-card rounded-lg p-5">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Lock className="h-4 w-4 text-[#10b981]" />
-            <h2 className="text-sm font-semibold text-[#f7f8f8]">
+            <Lock className="h-4 w-4 text-emerald-400" />
+            <h2 className="font-display text-sm font-semibold text-slate-100">
               Layer 4 · PII &amp; Secret Redaction Rules (POL-PRIV-03)
             </h2>
           </div>
-          <span className="font-mono text-[11px] text-[#8a8f98]">
+          <span className="font-mono text-[11px] text-slate-400">
             {BUILTIN_PII_RULES_META.length} core · {policy.customPiiRules.length} custom
           </span>
         </div>
@@ -489,25 +489,25 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
           {policy.customPiiRules.map((r) => (
             <div
               key={r.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-white/[0.06] bg-[#191a1b] px-3.5 py-2.5"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-800/90 bg-[#070C10] px-3.5 py-2.5"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      r.enabled ? "bg-[#10b981]" : "bg-[#62666d]"
+                      r.enabled ? "bg-[#10B981]" : "bg-slate-600"
                     }`}
                   />
-                  <span className="font-mono text-xs font-medium text-[#f7f8f8]">{r.label}</span>
-                  <span className="rounded border border-white/[0.06] bg-[#0f1011] px-1.5 py-0.5 font-mono text-[10px] text-[#d0d6e0]">
+                  <span className="font-mono text-xs font-medium text-slate-100">{r.label}</span>
+                  <span className="rounded border border-slate-800 bg-[#0B1116] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
                     → {r.placeholder}
                   </span>
                 </div>
-                <div className="mt-1 truncate font-mono text-[11px] text-[#8a8f98]">
+                <div className="mt-1 truncate font-mono text-[11px] text-slate-400">
                   /{r.pattern}/g
                 </div>
                 {r.description && (
-                  <div className="mt-0.5 text-[11px] text-[#62666d]">{r.description}</div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">{r.description}</div>
                 )}
               </div>
               <div className="flex items-center gap-2">
@@ -516,8 +516,8 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
                   onClick={() => togglePii(r.id)}
                   className={`rounded-md border px-2.5 py-1 font-mono text-[11px] transition ${
                     r.enabled
-                      ? "border-[#10b981]/40 bg-[#10b981]/10 text-[#10b981]"
-                      : "border-white/[0.07] bg-[#0f1011] text-[#8a8f98]"
+                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                      : "border-slate-800 bg-[#0B1116] text-slate-400"
                   }`}
                 >
                   {r.enabled ? "Enabled" : "Disabled"}
@@ -526,7 +526,7 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
                   type="button"
                   onClick={() => removePii(r.id)}
                   title="Delete custom PII rule"
-                  className="rounded-md border border-white/[0.07] p-1.5 text-[#8a8f98] transition hover:bg-[#222428] hover:text-[#ef4444]"
+                  className="rounded-md border border-slate-800 p-1.5 text-slate-400 transition hover:border-rose-500/40 hover:bg-[#101820] hover:text-rose-400"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -538,44 +538,44 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
         {/* Add Custom PII Rule Form */}
         <form
           onSubmit={handleAddPii}
-          className="mt-4 grid grid-cols-1 gap-2.5 rounded-md border border-white/[0.05] bg-[#08090a] p-3.5 md:grid-cols-12"
+          className="mt-4 grid grid-cols-1 gap-2.5 rounded-md border border-slate-800/90 bg-[#070C10] p-3.5 md:grid-cols-12"
         >
           <input
             type="text"
             value={piiLabel}
             onChange={(e) => setPiiLabel(e.target.value)}
             placeholder="Label (e.g. SSN)"
-            className="rounded-md border border-white/[0.07] bg-[#0f1011] px-2.5 py-1.5 font-mono text-xs text-[#f7f8f8] placeholder-[#62666d] focus:border-[#10b981] focus:outline-none md:col-span-2"
+            className="rounded-md border border-slate-800/90 bg-[#0B1116] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none md:col-span-2"
           />
           <input
             type="text"
             value={piiPattern}
             onChange={(e) => setPiiPattern(e.target.value)}
             placeholder="Regex (e.g. \b\d{3}-\d{2}-\d{4}\b)"
-            className="rounded-md border border-white/[0.07] bg-[#0f1011] px-2.5 py-1.5 font-mono text-xs text-[#f7f8f8] placeholder-[#62666d] focus:border-[#10b981] focus:outline-none md:col-span-4"
+            className="rounded-md border border-slate-800/90 bg-[#0B1116] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none md:col-span-4"
           />
           <input
             type="text"
             value={piiPlaceholder}
             onChange={(e) => setPiiPlaceholder(e.target.value)}
             placeholder="[REDACTED_SSN]"
-            className="rounded-md border border-white/[0.07] bg-[#0f1011] px-2.5 py-1.5 font-mono text-xs text-[#f7f8f8] placeholder-[#62666d] focus:border-[#10b981] focus:outline-none md:col-span-2"
+            className="rounded-md border border-slate-800/90 bg-[#0B1116] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none md:col-span-2"
           />
           <input
             type="text"
             value={piiDesc}
             onChange={(e) => setPiiDesc(e.target.value)}
             placeholder="Description"
-            className="rounded-md border border-white/[0.07] bg-[#0f1011] px-2.5 py-1.5 text-xs text-[#f7f8f8] placeholder-[#62666d] focus:border-[#10b981] focus:outline-none md:col-span-2"
+            className="rounded-md border border-slate-800/90 bg-[#0B1116] px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none md:col-span-2"
           />
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#10b981] px-3 py-1.5 text-xs font-medium text-[#08090a] transition hover:bg-[#34d399] md:col-span-2"
+            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#10B981] px-3 py-1.5 text-xs font-semibold text-[#05080B] transition hover:bg-[#34D399] md:col-span-2"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Rule
           </button>
-          {piiError && <div className="text-xs text-[#ef4444] md:col-span-12">{piiError}</div>}
+          {piiError && <div className="text-xs text-rose-400 md:col-span-12">{piiError}</div>}
         </form>
 
         {/* Built-in PII rules */}
@@ -583,13 +583,13 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
           {BUILTIN_PII_RULES_META.map((b) => (
             <div
               key={b.id}
-              className="rounded border border-white/[0.05] bg-[#08090a] px-2.5 py-2"
+              className="rounded border border-slate-800/90 bg-[#070C10] px-2.5 py-2"
             >
               <div className="flex items-center justify-between font-mono text-[10px]">
-                <span className="text-[#d0d6e0]">{b.label}</span>
-                <span className="text-[#10b981]">CORE</span>
+                <span className="text-slate-200">{b.label}</span>
+                <span className="text-emerald-400">CORE</span>
               </div>
-              <div className="mt-0.5 truncate font-mono text-[10px] text-[#62666d]">
+              <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500">
                 {b.placeholder}
               </div>
             </div>
@@ -598,10 +598,10 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
       </section>
 
       {/* Section 4: Live Guardrail Verification Tester */}
-      <section className="rounded-lg border border-white/[0.07] bg-[#0f1011] p-5">
+      <section className="tactical-card rounded-lg p-5">
         <div className="mb-3 flex items-center gap-2">
-          <FlaskConical className="h-4 w-4 text-[#10b981]" />
-          <h2 className="text-sm font-semibold text-[#f7f8f8]">
+          <FlaskConical className="h-4 w-4 text-emerald-400" />
+          <h2 className="font-display text-sm font-semibold text-slate-100">
             Live Guardrail Verification Simulator
           </h2>
         </div>
@@ -609,37 +609,37 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
           rows={2}
           value={testInput}
           onChange={(e) => setTestInput(e.target.value)}
-          className="w-full rounded-md border border-white/[0.07] bg-[#08090a] px-3 py-2 font-mono text-xs text-[#f7f8f8] focus:border-[#10b981] focus:outline-none"
+          className="w-full rounded-md border border-slate-800/90 bg-[#070C10] px-3 py-2 font-mono text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
         />
         <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div className="rounded-md border border-white/[0.05] bg-[#191a1b] p-3">
-            <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[#8a8f98]">
+          <div className="rounded-md border border-slate-800/90 bg-[#070C10] p-3">
+            <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-400">
               <span>Layer 1 Injection Verdict</span>
               {liveTestResult.matchedInjections.length > 0 ? (
-                <span className="inline-flex items-center gap-1 font-mono text-[#ef4444]">
+                <span className="inline-flex items-center gap-1 font-mono text-rose-400">
                   <Shield className="h-3 w-3" /> BLOCKED ({liveTestResult.matchedInjections.length})
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 font-mono text-[#10b981]">
+                <span className="inline-flex items-center gap-1 font-mono text-emerald-400">
                   <CheckCircle2 className="h-3 w-3" /> CLEAN
                 </span>
               )}
             </div>
-            <div className="font-mono text-[11px] text-[#d0d6e0]">
+            <div className="font-mono text-[11px] text-slate-200">
               {liveTestResult.matchedInjections.length > 0
                 ? liveTestResult.matchedInjections.join(", ")
                 : "No injection signatures matched."}
             </div>
           </div>
 
-          <div className="rounded-md border border-white/[0.05] bg-[#191a1b] p-3">
-            <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[#8a8f98]">
+          <div className="rounded-md border border-slate-800/90 bg-[#070C10] p-3">
+            <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-400">
               <span>Layer 4 Redacted Output</span>
-              <span className="font-mono text-[#10b981]">
+              <span className="font-mono text-emerald-400">
                 {liveTestResult.pii.redactions.reduce((s, r) => s + r.count, 0)} stripped
               </span>
             </div>
-            <div className="font-mono text-[11px] leading-relaxed text-[#d0d6e0]">
+            <div className="font-mono text-[11px] leading-relaxed text-slate-200">
               {liveTestResult.pii.redactedText}
             </div>
           </div>

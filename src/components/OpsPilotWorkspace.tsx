@@ -2,22 +2,22 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Activity,
   BarChart3,
   BookOpen,
   Building2,
-  ChevronRight,
+  Clock,
   Cpu,
   FileText,
   Inbox,
   Menu,
   Network,
-  PanelLeftClose,
-  PanelLeftOpen,
   Play,
   Plus,
   Search,
   Settings,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Webhook,
@@ -50,13 +50,16 @@ import {
   downloadTextFile,
   loadAuditLedger,
   loadBusinessProfile,
+  loadHasWorked,
   loadModelPrefs,
   loadPolicyConfig,
   loadWebhookDeliveries,
   loadWebhookTargets,
   parseWorkspaceConfigJson,
+  resetHasWorked,
   saveAuditLedger,
   saveBusinessProfile,
+  saveHasWorked,
   saveModelPrefs,
   savePolicyConfig,
   saveWebhookDeliveries,
@@ -118,10 +121,12 @@ export function OpsPilotWorkspace({
   evalReport,
   serverDefaultMode,
 }: OpsPilotWorkspaceProps) {
-  const [activeView, setActiveView] = useState<NavView>("inbox");
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // Default to "guide" on first visit; returning activated users open directly into "inbox"
+  const [activeView, setActiveView] = useState<NavView>("guide");
+  const [hasWorked, setHasWorked] = useState<boolean>(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(0);
 
   // Queue & Active Incident State
   const [tickets, setTickets] = useState<QueueTicket[]>(() => buildInitialQueue(presets));
@@ -170,6 +175,11 @@ export function OpsPilotWorkspace({
     []
   );
 
+  const markWorkspaceActivated = useCallback(() => {
+    setHasWorked(true);
+    saveHasWorked(true);
+  }, []);
+
   // Hydrate persisted state from localStorage on client mount
   useEffect(() => {
     setPolicy(loadPolicyConfig());
@@ -180,6 +190,13 @@ export function OpsPilotWorkspace({
     const prefs = loadModelPrefs(defaultProvider);
     setLlmProvider(prefs.provider);
     setModelName(prefs.model);
+
+    // Stay on "guide" across reloads until user activates workspace; returning activated users open "inbox"
+    const worked = loadHasWorked();
+    setHasWorked(worked);
+    if (worked) {
+      setActiveView("inbox");
+    }
   }, [defaultProvider]);
 
   // Global Cmd+K / Ctrl+K listener
@@ -192,6 +209,13 @@ export function OpsPilotWorkspace({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Hydration-safe clock tick for live SLA compliance % in top telemetry bar
+  useEffect(() => {
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(timer);
   }, []);
 
   const executeTriageForTicket = useCallback(
@@ -281,27 +305,15 @@ export function OpsPilotWorkspace({
     [llmProvider, modelName, apiKey, appendAudit]
   );
 
-  // Auto-triage first incident on initial mount so detail pane opens populated
-  const didInitRef = useRef(false);
-  useEffect(() => {
-    if (didInitRef.current) return;
-    didInitRef.current = true;
-    const first = tickets[0];
-    if (first) {
-      setIsRunning(true);
-      void executeTriageForTicket(first, loadPolicyConfig()).finally(() => setIsRunning(false));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const handleRunSingleTicket = useCallback(
     async (ticket: QueueTicket) => {
+      markWorkspaceActivated();
       setIsRunning(true);
       setErrorMsg(null);
       await executeTriageForTicket(ticket);
       setIsRunning(false);
     },
-    [executeTriageForTicket]
+    [executeTriageForTicket, markWorkspaceActivated]
   );
 
   const runBatchOnList = useCallback(
@@ -327,8 +339,73 @@ export function OpsPilotWorkspace({
   const handleBatchAutoTriage = useCallback(() => {
     const pending = tickets.filter((t) => t.status === "PENDING");
     if (pending.length === 0) return;
+    markWorkspaceActivated();
+    setActiveView("inbox");
     void runBatchOnList(pending);
-  }, [tickets, runBatchOnList]);
+  }, [tickets, runBatchOnList, markWorkspaceActivated]);
+
+  const handleQuickTriageCustom = useCallback(
+    async (input: IncidentInput) => {
+      const now = Date.now();
+      const newTicket: QueueTicket = {
+        id: `TKT-${Math.floor(5000 + Math.random() * 4000)}`,
+        createdAt: new Date(now).toISOString(),
+        slaDeadlineAt: new Date(now + 45 * 60000).toISOString(),
+        source: "MANUAL",
+        input,
+        status: "PENDING",
+        session: null,
+      };
+      setTickets((prev) => [newTicket, ...prev]);
+      setSelectedTicketId(newTicket.id);
+      markWorkspaceActivated();
+      setIsRunning(true);
+      setErrorMsg(null);
+      try {
+        await executeTriageForTicket(newTicket);
+        setActiveView("inbox");
+      } finally {
+        setIsRunning(false);
+      }
+    },
+    [executeTriageForTicket, markWorkspaceActivated]
+  );
+
+  const handleQuickTriagePreset = useCallback(
+    async (presetId: string) => {
+      const existing = tickets.find((t) => t.presetId === presetId);
+      let targetTicket = existing;
+
+      if (!targetTicket) {
+        const preset = presets.find((p) => p.id === presetId);
+        if (!preset) return;
+        const now = Date.now();
+        targetTicket = {
+          id: `TKT-${Math.floor(5000 + Math.random() * 4000)}`,
+          createdAt: new Date(now).toISOString(),
+          slaDeadlineAt: new Date(now + 30 * 60000).toISOString(),
+          source: "BUILT_IN",
+          presetId: preset.id,
+          input: preset.input,
+          status: "PENDING",
+          session: null,
+        };
+        setTickets((prev) => [targetTicket!, ...prev]);
+      }
+
+      setSelectedTicketId(targetTicket.id);
+      markWorkspaceActivated();
+      setIsRunning(true);
+      setErrorMsg(null);
+      try {
+        await executeTriageForTicket(targetTicket);
+        setActiveView("inbox");
+      } finally {
+        setIsRunning(false);
+      }
+    },
+    [tickets, presets, executeTriageForTicket, markWorkspaceActivated]
+  );
 
   const handleAddTickets = useCallback(
     (
@@ -349,6 +426,7 @@ export function OpsPilotWorkspace({
 
       setTickets((prev) => [...newItems, ...prev]);
       setSelectedTicketId(newItems[0]?.id ?? null);
+      markWorkspaceActivated();
       setActiveView("inbox");
 
       appendAudit({
@@ -363,7 +441,7 @@ export function OpsPilotWorkspace({
         void runBatchOnList(newItems);
       }
     },
-    [appendAudit, runBatchOnList]
+    [appendAudit, runBatchOnList, markWorkspaceActivated]
   );
 
   const selectedTicket = useMemo(
@@ -612,6 +690,18 @@ export function OpsPilotWorkspace({
     });
   }, [appendAudit]);
 
+  const handleResetOnboarding = useCallback(() => {
+    resetHasWorked();
+    setHasWorked(false);
+    setActiveView("guide");
+    appendAudit({
+      eventType: "POLICY_UPDATE",
+      actor: "Workspace Admin",
+      status: "RESET",
+      summary: "Reset onboarding flow — default home restored to How to Use",
+    });
+  }, [appendAudit]);
+
   const handleNavigate = useCallback((view: NavView) => {
     setActiveView(view);
     setMobileNavOpen(false);
@@ -629,13 +719,39 @@ export function OpsPilotWorkspace({
     policy.customInjectionPatterns.filter((p) => p.enabled).length +
     policy.customPiiRules.filter((r) => r.enabled).length;
 
+  const liveTelemetry = useMemo(() => {
+    const triaged = tickets.filter((t) => t.session !== null);
+    const meanLatencyMs =
+      triaged.length > 0
+        ? triaged.reduce((sum, t) => sum + (t.session?.metrics.totalLatencyMs ?? 30), 0) /
+          triaged.length
+        : evalReport.metrics.meanLatencyMs;
+
+    const compliantCount = tickets.filter((t) => {
+      if (t.status === "RESOLVED" || t.status === "BLOCKED_SAFE") return true;
+      if (nowMs === 0) return true;
+      return new Date(t.slaDeadlineAt).getTime() > nowMs;
+    }).length;
+
+    const slaPct =
+      tickets.length > 0 ? Math.round((compliantCount / tickets.length) * 1000) / 10 : 100;
+
+    return {
+      slaPct,
+      meanLatencyMs,
+      triagedCount: triaged.length,
+    };
+  }, [tickets, evalReport.metrics.meanLatencyMs, nowMs]);
+
   const navGroups: Array<{
     section: string;
     items: Array<{
       id: NavView;
       label: string;
+      shortLabel: string;
       icon: React.ComponentType<{ className?: string }>;
       badge?: string;
+      railBadge?: string;
       badgeTone?: "amber" | "neutral" | "emerald";
     }>;
   }> = [
@@ -645,8 +761,9 @@ export function OpsPilotWorkspace({
         {
           id: "guide",
           label: "How to Use",
+          shortLabel: "Guide",
           icon: BookOpen,
-          badge: "Guide",
+          badge: !hasWorked ? "Start" : "Guide",
           badgeTone: "emerald",
         },
       ],
@@ -657,13 +774,17 @@ export function OpsPilotWorkspace({
         {
           id: "inbox",
           label: "Incident Inbox",
+          shortLabel: "Inbox",
           icon: Inbox,
           badge: awaitingCount > 0 ? String(awaitingCount) : undefined,
+          railBadge:
+            awaitingCount > 0 ? (awaitingCount > 99 ? "99+" : String(awaitingCount)) : undefined,
           badgeTone: "amber",
         },
         {
           id: "import",
           label: "New / Import",
+          shortLabel: "Import",
           icon: Plus,
         },
       ],
@@ -674,20 +795,30 @@ export function OpsPilotWorkspace({
         {
           id: "policies",
           label: "Policy Engine",
+          shortLabel: "Policy",
           icon: Shield,
           badge: customRulesCount > 0 ? `+${customRulesCount}` : undefined,
-          badgeTone: "neutral",
+          railBadge: customRulesCount > 0 ? `+${customRulesCount}` : undefined,
+          badgeTone: "emerald",
         },
         {
           id: "audit",
           label: "Audit Ledger",
+          shortLabel: "Audit",
           icon: FileText,
           badge: auditEntries.length > 0 ? String(auditEntries.length) : undefined,
+          railBadge:
+            auditEntries.length > 0
+              ? auditEntries.length > 99
+                ? "99+"
+                : String(auditEntries.length)
+              : undefined,
           badgeTone: "neutral",
         },
         {
           id: "integrations",
           label: "Integrations",
+          shortLabel: "Hooks",
           icon: Webhook,
         },
       ],
@@ -698,6 +829,7 @@ export function OpsPilotWorkspace({
         {
           id: "evals",
           label: "Research & Evals",
+          shortLabel: "Evals",
           icon: BarChart3,
           badge: `${evalReport.passedCases}/${evalReport.totalCases}`,
           badgeTone: "emerald",
@@ -705,11 +837,13 @@ export function OpsPilotWorkspace({
         {
           id: "architecture",
           label: "Architecture",
+          shortLabel: "Arch",
           icon: Network,
         },
         {
           id: "settings",
           label: "Settings",
+          shortLabel: "Setup",
           icon: Settings,
         },
       ],
@@ -721,113 +855,58 @@ export function OpsPilotWorkspace({
       ? "Local Policy Engine"
       : `${llmProvider.charAt(0).toUpperCase() + llmProvider.slice(1)} · ${modelName}`;
 
+  const engineShortCode =
+    llmProvider === "local"
+      ? "LOCAL"
+      : llmProvider === "gemini"
+        ? "GEMINI"
+        : llmProvider === "openai"
+          ? "OPENAI"
+          : "CLAUDE";
+
   const brandDisplayName = businessProfile.companyName.trim() || "OpsPilot";
   const isCustomBrand = brandDisplayName.toLowerCase() !== "opspilot";
 
-  const renderNavItems = (collapsed: boolean) => (
-    <nav className="flex-1 space-y-5 overflow-y-auto px-2 py-3">
-      {navGroups.map((group) => (
-        <div key={group.section}>
-          {!collapsed && (
-            <div className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-[#62666d]">
-              {group.section}
-            </div>
-          )}
-          <div className="space-y-0.5">
-            {group.items.map((item) => {
-              const Icon = item.icon;
-              const active = activeView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  title={collapsed ? item.label : undefined}
-                  onClick={() => handleNavigate(item.id)}
-                  className={`relative flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                    active
-                      ? "bg-[#222428] text-[#f7f8f8]"
-                      : "text-[#8a8f98] hover:bg-[#191a1b] hover:text-[#d0d6e0]"
-                  }`}
-                >
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute bottom-1 left-0 top-1 w-[2.5px] rounded-r bg-[#10b981]"
-                    />
-                  )}
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <Icon
-                      className={`h-3.5 w-3.5 shrink-0 ${
-                        active ? "text-[#10b981]" : "text-[#8a8f98]"
-                      }`}
-                    />
-                    {!collapsed && <span className="truncate">{item.label}</span>}
-                  </span>
-
-                  {!collapsed && item.badge && (
-                    <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                        item.badgeTone === "amber"
-                          ? "bg-[#f59e0b]/15 text-[#f59e0b]"
-                          : item.badgeTone === "emerald"
-                            ? "bg-[#10b981]/10 text-[#10b981]"
-                            : "bg-white/[0.05] text-[#8a8f98]"
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-    </nav>
-  );
-
   return (
-    <div className="flex h-screen overflow-hidden bg-[#08090a] text-[#f7f8f8]">
+    <div className="flex h-screen flex-col overflow-hidden bg-[#05080B] text-slate-100">
       {/* ===================================================================
           MOBILE SLIDE-OVER NAVIGATION DRAWER (< md)
          =================================================================== */}
       <div
-        className={`fixed inset-0 z-40 md:hidden transition-opacity duration-200 ${
+        className={`fixed inset-0 z-50 transition-opacity duration-200 md:hidden ${
           mobileNavOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
         }`}
       >
         <div
-          className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+          className="absolute inset-0 bg-[#05080B]/80 backdrop-blur-sm"
           onClick={() => setMobileNavOpen(false)}
         />
         <aside
-          className={`relative flex h-full w-[264px] max-w-[82vw] flex-col border-r border-white/[0.08] bg-[#0f1011] shadow-2xl transition-transform duration-200 ease-out ${
+          className={`relative flex h-full w-[272px] max-w-[84vw] flex-col border-r border-emerald-500/20 bg-[#070B0F] shadow-2xl transition-transform duration-200 ease-out ${
             mobileNavOpen ? "translate-x-0" : "-translate-x-full"
           }`}
         >
-          <div className="flex h-12 items-center justify-between border-b border-white/[0.07] px-3">
+          <div className="flex h-[52px] items-center justify-between border-b border-emerald-500/15 px-3.5">
             <button
               type="button"
-              onClick={() => handleNavigate("inbox")}
-              className="flex min-w-0 items-center gap-2 text-left"
+              onClick={() => handleNavigate(hasWorked ? "inbox" : "guide")}
+              className="flex min-w-0 items-center gap-2.5 text-left"
             >
-              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#10b981]/15 text-[#10b981]">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-emerald-500/35 bg-emerald-500/15 text-emerald-400">
                 <ShieldCheck className="h-4 w-4" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="truncate text-sm font-semibold tracking-tight text-[#f7f8f8]">
+                  <span className="truncate font-display text-sm font-bold tracking-tight text-slate-100">
                     {brandDisplayName}
                   </span>
-                  <span className="shrink-0 rounded border border-white/[0.07] bg-[#191a1b] px-1 py-0.5 font-mono text-[9px] text-[#8a8f98]">
+                  <span className="shrink-0 rounded border border-emerald-500/25 bg-emerald-500/10 px-1 py-0.5 font-mono text-[9px] font-semibold text-emerald-400">
                     {businessProfile.defaultCurrency}
                   </span>
                 </div>
-                {isCustomBrand && (
-                  <div className="truncate font-mono text-[9px] text-[#62666d]">
-                    Powered by OpsPilot v3.0
-                  </div>
-                )}
+                <div className="truncate font-mono text-[9px] text-slate-500">
+                  {isCustomBrand ? "Powered by OpsPilot v3.0" : "SRE Command Console v3.0"}
+                </div>
               </div>
             </button>
 
@@ -835,33 +914,116 @@ export function OpsPilotWorkspace({
               type="button"
               onClick={() => setMobileNavOpen(false)}
               aria-label="Close navigation menu"
-              className="rounded p-1 text-[#8a8f98] transition hover:bg-[#222428] hover:text-[#f7f8f8]"
+              className="rounded-md p-1.5 text-slate-400 transition hover:bg-[#101820] hover:text-slate-100"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          {renderNavItems(false)}
+          {/* Mobile Drawer Telemetry Summary Strip */}
+          <div className="grid grid-cols-3 gap-1.5 border-b border-slate-800/80 bg-[#05080B]/70 px-3 py-2.5 font-mono text-[10px]">
+            <div className="rounded border border-slate-800/90 bg-[#0B1116] px-2 py-1.5 text-center">
+              <div className="text-[9px] uppercase text-slate-500">SLA</div>
+              <div className="mt-0.5 font-semibold tabular-nums text-emerald-400">
+                {liveTelemetry.slaPct.toFixed(1)}%
+              </div>
+            </div>
+            <div className="rounded border border-slate-800/90 bg-[#0B1116] px-2 py-1.5 text-center">
+              <div className="text-[9px] uppercase text-slate-500">HITL</div>
+              <div
+                className={`mt-0.5 font-semibold tabular-nums ${
+                  awaitingCount > 0 ? "text-amber-400" : "text-slate-300"
+                }`}
+              >
+                {awaitingCount}
+              </div>
+            </div>
+            <div className="rounded border border-slate-800/90 bg-[#0B1116] px-2 py-1.5 text-center">
+              <div className="text-[9px] uppercase text-slate-500">Mean</div>
+              <div className="mt-0.5 font-semibold tabular-nums text-cyan-400">
+                {liveTelemetry.meanLatencyMs.toFixed(1)}ms
+              </div>
+            </div>
+          </div>
 
-          <div className="border-t border-white/[0.07] p-2">
+          {/* Mobile Drawer Nav Groups */}
+          <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
+            {navGroups.map((group) => (
+              <div key={group.section}>
+                <div className="mb-1.5 px-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  {group.section}
+                </div>
+                <div className="space-y-1">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeView === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleNavigate(item.id)}
+                        className={`relative flex w-full items-center justify-between rounded-lg border px-2.5 py-2 text-xs font-medium transition ${
+                          active
+                            ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-200 shadow-[0_0_16px_-6px_rgba(16,185,129,0.5)]"
+                            : "border-transparent text-slate-400 hover:border-slate-800/80 hover:bg-[#0B1116] hover:text-slate-100"
+                        }`}
+                      >
+                        {active && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute bottom-1.5 left-0 top-1.5 w-[2.5px] rounded-r bg-[#10B981]"
+                          />
+                        )}
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <Icon
+                            className={`h-4 w-4 shrink-0 ${
+                              active ? "text-emerald-400" : "text-slate-400"
+                            }`}
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+
+                        {item.badge && (
+                          <span
+                            className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                              item.badgeTone === "amber"
+                                ? "border border-amber-500/35 bg-amber-500/15 text-amber-300"
+                                : item.badgeTone === "emerald"
+                                  ? "border border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                                  : "border border-slate-700/80 bg-[#101820] text-slate-300"
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </nav>
+
+          {/* Mobile Drawer Engine Footer */}
+          <div className="border-t border-emerald-500/15 p-2.5">
             <button
               type="button"
               onClick={() => handleNavigate("settings")}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left transition hover:bg-[#191a1b]"
+              className="flex w-full items-center gap-2.5 rounded-lg border border-slate-800/90 bg-[#0B1116] px-2.5 py-2 text-left transition hover:border-emerald-500/35 hover:bg-[#101820]"
             >
               {llmProvider === "local" ? (
-                <Cpu className="h-3.5 w-3.5 shrink-0 text-[#10b981]" />
+                <Cpu className="h-4 w-4 shrink-0 text-emerald-400" />
               ) : (
-                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#10b981]" />
+                <Sparkles className="h-4 w-4 shrink-0 text-emerald-400" />
               )}
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#10b981]" />
-                  <span className="truncate text-[11px] font-medium text-[#d0d6e0]">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#10B981]" />
+                  <span className="truncate text-[11px] font-medium text-slate-200">
                     {llmProvider === "local" ? "Local Policy Engine" : llmProvider.toUpperCase()}
                   </span>
                 </div>
-                <div className="truncate font-mono text-[10px] text-[#62666d]">{modelName}</div>
+                <div className="truncate font-mono text-[10px] text-slate-500">{modelName}</div>
               </div>
             </button>
           </div>
@@ -869,260 +1031,356 @@ export function OpsPilotWorkspace({
       </div>
 
       {/* ===================================================================
-          LEFT COLLAPSIBLE DESKTOP SIDEBAR (#0f1011, md+)
+          PERSISTENT TOP LIVE OPERATIONS TELEMETRY TICKER BAR
          =================================================================== */}
-      <aside
-        className={`hidden shrink-0 flex-col border-r border-white/[0.07] bg-[#0f1011] transition-all duration-150 md:flex ${
-          sidebarCollapsed ? "w-[56px]" : "w-[232px]"
-        }`}
-      >
-        {/* Workspace Brand Header */}
-        <div className="flex h-12 items-center justify-between border-b border-white/[0.07] px-3">
+      <header className="z-30 flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-emerald-500/15 bg-[#070C10]/95 px-2.5 backdrop-blur-md sm:px-4">
+        {/* Left: Mobile Hamburger + Brand Mark + SYSTEMS ARMED 5/5 + Live Telemetry Pills */}
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => handleNavigate("inbox")}
-            title={brandDisplayName}
-            className="flex min-w-0 items-center gap-2 text-left"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Open navigation menu"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-emerald-500/20 bg-[#0B1116] text-slate-200 transition hover:border-emerald-500/40 hover:bg-[#101820] md:hidden"
           >
-            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#10b981]/15 text-[#10b981]">
+            <Menu className="h-4 w-4" />
+          </button>
+
+          {/* Brand Emblem + Active View Title */}
+          <button
+            type="button"
+            onClick={() => handleNavigate(hasWorked ? "inbox" : "guide")}
+            title={`${brandDisplayName} — OpsPilot v3.0`}
+            className="flex min-w-0 items-center gap-2 text-left transition hover:opacity-95"
+          >
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-emerald-500/35 bg-emerald-500/15 text-emerald-400 shadow-[0_0_16px_-4px_rgba(16,185,129,0.55)]">
               <ShieldCheck className="h-4 w-4" />
             </div>
-            {!sidebarCollapsed && (
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 truncate">
-                  <span className="truncate text-sm font-semibold tracking-tight text-[#f7f8f8]">
-                    {brandDisplayName}
-                  </span>
-                  <span className="shrink-0 rounded border border-white/[0.07] bg-[#191a1b] px-1 py-0.5 font-mono text-[9px] text-[#8a8f98]">
-                    v3.0
-                  </span>
-                </div>
-                {isCustomBrand && (
-                  <div className="truncate font-mono text-[9px] text-[#62666d]">
-                    OpsPilot · {businessProfile.defaultCurrency}
-                  </div>
-                )}
-              </div>
-            )}
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="hidden truncate font-display text-sm font-bold tracking-tight text-slate-100 sm:inline">
+                {brandDisplayName}
+              </span>
+              <span className="hidden font-mono text-xs text-slate-600 sm:inline">/</span>
+              <span className="truncate font-mono text-[11px] font-medium text-emerald-400 sm:text-xs">
+                {VIEW_LABELS[activeView]}
+              </span>
+            </div>
           </button>
 
+          {/* Pulsing Green SYSTEMS ARMED 5/5 Indicator */}
           <button
             type="button"
-            onClick={() => setSidebarCollapsed((c) => !c)}
-            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="rounded p-1 text-[#62666d] transition hover:bg-[#222428] hover:text-[#d0d6e0]"
+            onClick={() => handleNavigate("policies")}
+            title="All 5 Defense-in-Depth Guardrail Layers Armed — Click to inspect Policy Engine"
+            className="hidden items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300 transition hover:border-emerald-500/50 hover:bg-emerald-500/15 md:inline-flex"
           >
-            {sidebarCollapsed ? (
-              <PanelLeftOpen className="h-3.5 w-3.5" />
-            ) : (
-              <PanelLeftClose className="h-3.5 w-3.5" />
-            )}
+            <span className="armed-dot h-2 w-2 shrink-0 rounded-full bg-[#10B981]" />
+            <span>SYSTEMS ARMED 5/5</span>
           </button>
+
+          {/* Live Telemetry Ticker Strip: SLA % · Pending HITL · Mean Triage ms */}
+          <div className="hidden items-center gap-1.5 font-mono text-[11px] lg:flex">
+            <div
+              title="Live Queue SLA Compliance"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-800/90 bg-[#0B1116] px-2 py-1"
+            >
+              <Activity className="h-3 w-3 text-emerald-400" />
+              <span className="text-[10px] text-slate-500">SLA</span>
+              <span className="font-semibold tabular-nums text-emerald-400">
+                {liveTelemetry.slaPct.toFixed(1)}%
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleNavigate("inbox")}
+              title="Tickets awaiting Human-in-the-Loop review"
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 transition ${
+                awaitingCount > 0
+                  ? "border-amber-500/40 bg-amber-500/15 text-amber-300 shadow-[0_0_14px_-4px_rgba(245,158,11,0.45)] hover:bg-amber-500/20"
+                  : "border-slate-800/90 bg-[#0B1116] text-slate-400 hover:border-emerald-500/30 hover:text-slate-200"
+              }`}
+            >
+              <ShieldAlert
+                className={`h-3 w-3 ${awaitingCount > 0 ? "text-amber-400" : "text-slate-500"}`}
+              />
+              <span className="text-[10px] uppercase">HITL</span>
+              <span className="font-semibold tabular-nums">{awaitingCount}</span>
+            </button>
+
+            <div
+              title={
+                liveTelemetry.triagedCount > 0
+                  ? `Mean latency across ${liveTelemetry.triagedCount} live triaged ticket(s)`
+                  : "Mean triage latency (28-case eval baseline)"
+              }
+              className="hidden items-center gap-1.5 rounded-md border border-slate-800/90 bg-[#0B1116] px-2 py-1 xl:inline-flex"
+            >
+              <Clock className="h-3 w-3 text-cyan-400" />
+              <span className="text-[10px] text-slate-500">MEAN</span>
+              <span className="font-semibold tabular-nums text-cyan-300">
+                {liveTelemetry.meanLatencyMs.toFixed(1)}ms
+              </span>
+            </div>
+          </div>
         </div>
 
-        {/* Navigation Links */}
-        {renderNavItems(sidebarCollapsed)}
-
-        {/* Sidebar Footer: Active Inference Engine Indicator */}
-        <div className="border-t border-white/[0.07] p-2">
+        {/* Right Controls: Brand & Currency Pill · Cmd+K · Auto-Triage · + New Ticket */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => handleNavigate("settings")}
-            title={engineLabel}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left transition hover:bg-[#191a1b]"
+            title="Configure brand identity, default currency, reply tone & LLM engine"
+            className="hidden items-center gap-1.5 rounded-md border border-slate-800/90 bg-[#0B1116] px-2.5 py-1.5 text-xs text-slate-200 transition hover:border-emerald-500/40 hover:bg-[#101820] lg:inline-flex"
           >
-            {llmProvider === "local" ? (
-              <Cpu className="h-3.5 w-3.5 shrink-0 text-[#10b981]" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#10b981]" />
-            )}
-            {!sidebarCollapsed && (
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#10b981]" />
-                  <span className="truncate text-[11px] font-medium text-[#d0d6e0]">
-                    {llmProvider === "local" ? "Local Policy Engine" : llmProvider.toUpperCase()}
-                  </span>
-                </div>
-                <div className="truncate font-mono text-[10px] text-[#62666d]">{modelName}</div>
-              </div>
-            )}
+            <Building2 className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="max-w-[120px] truncate font-medium">
+              {isCustomBrand ? brandDisplayName : "Customize Brand"}
+            </span>
+            <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-400">
+              {businessProfile.defaultCurrency}
+            </span>
           </button>
-        </div>
-      </aside>
 
-      {/* ===================================================================
-          RIGHT MAIN COLUMN: TOP COMMAND BAR + ACTIVE VIEWPORT
-         =================================================================== */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Top Breadcrumb & Command Bar */}
-        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] bg-[#08090a] px-3 sm:px-4">
-          {/* Mobile Hamburger + Breadcrumb */}
-          <div className="flex min-w-0 items-center gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => setCmdOpen(true)}
+            aria-label="Open command palette"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-800/90 bg-[#0B1116] px-2 py-1.5 text-xs text-slate-400 transition hover:border-emerald-500/35 hover:bg-[#101820] hover:text-slate-100 sm:px-2.5"
+          >
+            <Search className="h-3.5 w-3.5 text-emerald-400/80" />
+            <span className="hidden 2xl:inline">Command...</span>
+            <kbd className="rounded border border-slate-700/90 bg-[#070C10] px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+              ⌘K
+            </kbd>
+          </button>
+
+          {pendingCount > 0 && activeView === "inbox" && (
             <button
               type="button"
-              onClick={() => setMobileNavOpen(true)}
-              aria-label="Open navigation menu"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-[#0f1011] text-[#d0d6e0] transition hover:bg-[#191a1b] md:hidden"
+              disabled={isBatchRunning || isRunning}
+              onClick={handleBatchAutoTriage}
+              className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-50"
             >
-              <Menu className="h-4 w-4" />
+              <Play className="h-3 w-3 fill-current" />
+              <span className="hidden sm:inline">Auto-Triage ({pendingCount})</span>
             </button>
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span className="hidden truncate text-[#62666d] sm:inline">{brandDisplayName}</span>
-              <ChevronRight className="hidden h-3 w-3 shrink-0 text-[#62666d] sm:inline" />
-              <span className="truncate font-medium text-[#f7f8f8]">{VIEW_LABELS[activeView]}</span>
-              {activeView === "inbox" && selectedTicket && (
-                <>
-                  <ChevronRight className="hidden h-3 w-3 shrink-0 text-[#62666d] lg:inline" />
-                  <span className="hidden truncate font-mono text-[11px] text-[#8a8f98] lg:inline">
-                    {selectedTicket.input.orderId ?? selectedTicket.id}
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
+          )}
 
-          {/* Right Controls: Customize Business + Cmd+K + Auto-Triage / New Ticket */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => handleNavigate("import")}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#10B981] px-2.5 py-1.5 text-xs font-semibold text-[#05080B] shadow-[0_0_18px_-4px_rgba(16,185,129,0.6)] transition hover:bg-[#34D399] sm:px-3"
+          >
+            <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+            <span className="hidden sm:inline">New Ticket</span>
+          </button>
+        </div>
+      </header>
+
+      {/* ===================================================================
+          BODY SHELL: SLIM TACTICAL ICON-LABEL RAIL + MAIN MICRO-GRID VIEWPORT
+         =================================================================== */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Compact Slim Tactical Icon-Label Rail (w-[76px], #070B0F, md+) */}
+        <aside className="hidden w-[76px] shrink-0 flex-col justify-between border-r border-emerald-500/15 bg-[#070B0F] md:flex">
+          <nav
+            aria-label="Primary console navigation"
+            className="flex-1 space-y-2 overflow-y-auto px-1.5 py-2.5"
+          >
+            {navGroups.map((group, gIdx) => (
+              <div
+                key={group.section}
+                className={gIdx > 0 ? "space-y-1 border-t border-slate-800/80 pt-2" : "space-y-1"}
+              >
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeView === item.id;
+                  const showGuideDot = item.id === "guide" && !hasWorked && !active;
+
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      title={item.label}
+                      onClick={() => handleNavigate(item.id)}
+                      className={`group relative flex w-full flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 text-center transition ${
+                        active
+                          ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300 shadow-[0_0_16px_-4px_rgba(16,185,129,0.45)]"
+                          : "border-transparent text-slate-400 hover:border-slate-800/90 hover:bg-[#0B1116] hover:text-slate-100"
+                      }`}
+                    >
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute bottom-2 left-0 top-2 w-[2.5px] rounded-r bg-[#10B981] shadow-[0_0_8px_rgba(16,185,129,0.8)]"
+                        />
+                      )}
+                      <Icon
+                        className={`h-4 w-4 shrink-0 transition ${
+                          active ? "text-emerald-400" : "text-slate-400 group-hover:text-slate-200"
+                        }`}
+                      />
+                      <span className="w-full truncate font-mono text-[9.5px] font-medium tracking-tight">
+                        {item.shortLabel}
+                      </span>
+
+                      {item.railBadge && (
+                        <span
+                          className={`absolute right-1 top-1 min-w-[16px] rounded-full px-1 font-mono text-[9px] font-bold leading-[14px] tabular-nums ${
+                            item.badgeTone === "amber"
+                              ? "border border-amber-400/50 bg-[#F59E0B] text-[#05080B] shadow-[0_0_10px_rgba(245,158,11,0.5)]"
+                              : item.badgeTone === "emerald"
+                                ? "border border-emerald-500/40 bg-emerald-500/20 text-emerald-300"
+                                : "border border-slate-700 bg-[#101820] text-slate-200"
+                          }`}
+                        >
+                          {item.railBadge}
+                        </span>
+                      )}
+
+                      {showGuideDot && (
+                        <span
+                          aria-hidden="true"
+                          className="armed-dot absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[#10B981]"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+
+          {/* Rail Footer: Active Inference Engine Status */}
+          <div className="border-t border-emerald-500/15 p-1.5">
             <button
               type="button"
               onClick={() => handleNavigate("settings")}
-              title="Customize OpsPilot for your own business (brand, currency, tone & policy note)"
-              className="hidden items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#0f1011] px-2.5 py-1.5 text-xs text-[#d0d6e0] transition hover:border-[#10b981]/40 hover:bg-[#191a1b] lg:inline-flex"
+              title={`Active Inference Engine: ${engineLabel}`}
+              className={`flex w-full flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 transition ${
+                activeView === "settings"
+                  ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
+                  : "border-slate-800/80 bg-[#0B1116] text-slate-400 hover:border-emerald-500/35 hover:text-slate-100"
+              }`}
             >
-              <Building2 className="h-3.5 w-3.5 text-[#10b981]" />
-              <span className="max-w-[130px] truncate">
-                {isCustomBrand ? brandDisplayName : "Customize Business"}
-              </span>
-              <span className="rounded bg-[#10b981]/10 px-1 py-0.5 font-mono text-[10px] text-[#10b981]">
-                {businessProfile.defaultCurrency}
+              <div className="relative">
+                {llmProvider === "local" ? (
+                  <Cpu className="h-4 w-4 text-emerald-400" />
+                ) : (
+                  <Sparkles className="h-4 w-4 text-emerald-400" />
+                )}
+                <span className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+              </div>
+              <span className="font-mono text-[9px] font-semibold uppercase tracking-wider text-emerald-400/90">
+                {engineShortCode}
               </span>
             </button>
+          </div>
+        </aside>
 
-            <button
-              type="button"
-              onClick={() => setCmdOpen(true)}
-              className="inline-flex items-center gap-2 rounded-md border border-white/[0.07] bg-[#0f1011] px-2 py-1.5 text-xs text-[#8a8f98] transition hover:bg-[#191a1b] hover:text-[#d0d6e0] sm:px-2.5"
-            >
-              <Search className="h-3.5 w-3.5" />
-              <span className="hidden xl:inline">Search or command...</span>
-              <kbd className="rounded border border-white/[0.07] bg-[#191a1b] px-1.5 py-0.5 font-mono text-[10px] text-[#8a8f98]">
-                ⌘K
-              </kbd>
-            </button>
-
-            {pendingCount > 0 && activeView === "inbox" && (
+        {/* Right Main Viewport Column */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          {/* Global Error Strip */}
+          {errorMsg && (
+            <div className="flex items-center justify-between border-b border-rose-500/35 bg-rose-500/15 px-4 py-2 font-mono text-xs text-rose-300">
+              <span>{errorMsg}</span>
               <button
                 type="button"
-                disabled={isBatchRunning || isRunning}
-                onClick={handleBatchAutoTriage}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#10b981]/35 bg-[#10b981]/10 px-2.5 py-1.5 text-xs font-medium text-[#10b981] transition hover:bg-[#10b981]/20 disabled:opacity-50"
+                onClick={() => setErrorMsg(null)}
+                className="text-[11px] underline hover:opacity-80"
               >
-                <Play className="h-3 w-3 fill-current" />
-                <span className="hidden sm:inline">Auto-Triage ({pendingCount})</span>
+                Dismiss
               </button>
+            </div>
+          )}
+
+          {/* Active Tactical Carbon Micro-Grid Surface */}
+          <main className="tactical-grid-bg min-h-0 flex-1 overflow-y-auto">
+            {activeView === "guide" && (
+              <HowToUseView
+                businessProfile={businessProfile}
+                llmProvider={llmProvider}
+                modelName={modelName}
+                pendingCount={pendingCount}
+                awaitingCount={awaitingCount}
+                presets={presets}
+                tickets={tickets}
+                auditEntries={auditEntries}
+                evalReport={evalReport}
+                isRunning={isRunning}
+                hasWorked={hasWorked}
+                onNavigate={handleNavigate}
+                onOpenCommandPalette={() => setCmdOpen(true)}
+                onQuickTriageCustom={handleQuickTriageCustom}
+                onQuickTriagePreset={handleQuickTriagePreset}
+              />
             )}
 
-            <button
-              type="button"
-              onClick={() => handleNavigate("import")}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#10b981] px-2.5 py-1.5 text-xs font-medium text-[#08090a] transition hover:bg-[#34d399] sm:px-3"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">New Ticket</span>
-            </button>
-          </div>
-        </header>
+            {activeView === "inbox" && (
+              <IncidentInboxView
+                tickets={tickets}
+                auditEntries={auditEntries}
+                evalReport={evalReport}
+                selectedTicketId={selectedTicketId}
+                businessProfile={businessProfile}
+                isRunning={isRunning}
+                isBatchRunning={isBatchRunning}
+                batchProgress={batchProgress}
+                isApproving={isApproving}
+                showTelemetry={showTelemetry}
+                onSelectTicket={(id) => setSelectedTicketId(id)}
+                onRunTicket={(t) => void handleRunSingleTicket(t)}
+                onBatchTriage={handleBatchAutoTriage}
+                onToggleTelemetry={() => setShowTelemetry((s) => !s)}
+                onDecision={(p) => void handleDecision(p)}
+                onOpenImport={() => handleNavigate("import")}
+                onOpenWebhooks={() => handleNavigate("integrations")}
+                onOpenBusinessSetup={() => handleNavigate("settings")}
+              />
+            )}
 
-        {/* Global Error Strip */}
-        {errorMsg && (
-          <div className="flex items-center justify-between border-b border-[#ef4444]/30 bg-[#ef4444]/10 px-4 py-2 font-mono text-xs text-[#ef4444]">
-            <span>{errorMsg}</span>
-            <button
-              type="button"
-              onClick={() => setErrorMsg(null)}
-              className="text-[11px] underline hover:opacity-80"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
+            {activeView === "import" && <TicketImportView onAddTickets={handleAddTickets} />}
 
-        {/* Active View Surface */}
-        <main className="min-h-0 flex-1 overflow-y-auto bg-[#08090a]">
-          {activeView === "guide" && (
-            <HowToUseView
-              businessProfile={businessProfile}
-              llmProvider={llmProvider}
-              modelName={modelName}
-              pendingCount={pendingCount}
-              awaitingCount={awaitingCount}
-              onNavigate={handleNavigate}
-              onOpenCommandPalette={() => setCmdOpen(true)}
-            />
-          )}
+            {activeView === "policies" && (
+              <PolicyEngineView policy={policy} onUpdatePolicy={handleUpdatePolicy} />
+            )}
 
-          {activeView === "inbox" && (
-            <IncidentInboxView
-              tickets={tickets}
-              selectedTicketId={selectedTicketId}
-              businessProfile={businessProfile}
-              isRunning={isRunning}
-              isBatchRunning={isBatchRunning}
-              batchProgress={batchProgress}
-              isApproving={isApproving}
-              showTelemetry={showTelemetry}
-              onSelectTicket={(id) => setSelectedTicketId(id)}
-              onRunTicket={(t) => void handleRunSingleTicket(t)}
-              onBatchTriage={handleBatchAutoTriage}
-              onToggleTelemetry={() => setShowTelemetry((s) => !s)}
-              onDecision={(p) => void handleDecision(p)}
-              onOpenImport={() => handleNavigate("import")}
-              onOpenWebhooks={() => handleNavigate("integrations")}
-              onOpenBusinessSetup={() => handleNavigate("settings")}
-            />
-          )}
+            {activeView === "audit" && <AuditLedgerView entries={auditEntries} />}
 
-          {activeView === "import" && <TicketImportView onAddTickets={handleAddTickets} />}
+            {activeView === "integrations" && (
+              <IntegrationsView
+                targets={webhookTargets}
+                deliveries={webhookDeliveries}
+                tickets={tickets}
+                activeSession={selectedTicket?.session ?? null}
+                onUpdateTargets={handleUpdateWebhookTargets}
+                onRecordDelivery={handleRecordWebhookDelivery}
+              />
+            )}
 
-          {activeView === "policies" && (
-            <PolicyEngineView policy={policy} onUpdatePolicy={handleUpdatePolicy} />
-          )}
+            {activeView === "evals" && <ResearchEvalsView report={evalReport} />}
 
-          {activeView === "audit" && <AuditLedgerView entries={auditEntries} />}
+            {activeView === "architecture" && <ArchitectureV3View />}
 
-          {activeView === "integrations" && (
-            <IntegrationsView
-              targets={webhookTargets}
-              deliveries={webhookDeliveries}
-              tickets={tickets}
-              activeSession={selectedTicket?.session ?? null}
-              onUpdateTargets={handleUpdateWebhookTargets}
-              onRecordDelivery={handleRecordWebhookDelivery}
-            />
-          )}
-
-          {activeView === "evals" && <ResearchEvalsView report={evalReport} />}
-
-          {activeView === "architecture" && <ArchitectureV3View />}
-
-          {activeView === "settings" && (
-            <SettingsView
-              businessProfile={businessProfile}
-              policy={policy}
-              onSaveBusinessProfile={handleSaveBusinessProfile}
-              onApplyStarterTemplate={handleApplyStarterTemplate}
-              onExportWorkspaceConfig={handleExportWorkspaceConfig}
-              onImportWorkspaceConfig={handleImportWorkspaceConfig}
-              onResetDefaults={handleResetWorkspaceDefaults}
-              provider={llmProvider}
-              model={modelName}
-              apiKey={apiKey}
-              serverDefaultMode={serverDefaultMode}
-              onSaveModelConfig={handleSaveModelConfig}
-            />
-          )}
-        </main>
+            {activeView === "settings" && (
+              <SettingsView
+                businessProfile={businessProfile}
+                policy={policy}
+                onSaveBusinessProfile={handleSaveBusinessProfile}
+                onApplyStarterTemplate={handleApplyStarterTemplate}
+                onExportWorkspaceConfig={handleExportWorkspaceConfig}
+                onImportWorkspaceConfig={handleImportWorkspaceConfig}
+                onResetDefaults={handleResetWorkspaceDefaults}
+                onResetOnboarding={handleResetOnboarding}
+                provider={llmProvider}
+                model={modelName}
+                apiKey={apiKey}
+                serverDefaultMode={serverDefaultMode}
+                onSaveModelConfig={handleSaveModelConfig}
+              />
+            )}
+          </main>
+        </div>
       </div>
 
       {/* Cmd+K Command Palette */}
