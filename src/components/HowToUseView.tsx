@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { BusinessImpactCard } from "./BusinessImpactCard";
 import {
   ArrowRight,
   Building2,
@@ -828,6 +829,8 @@ export function HowToUseView({
           </div>
         </div>
       </section>
+
+      <BusinessImpactCard />
     </div>
   );
 }

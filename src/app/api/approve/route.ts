@@ -5,9 +5,17 @@ import type { ApprovalRequest } from "@/lib/agent/types.ts";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  let body: ApprovalRequest | null = null;
   try {
-    const body = (await request.json()) as ApprovalRequest;
+    body = (await request.json()) as ApprovalRequest;
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid JSON request body." },
+      { status: 400 }
+    );
+  }
 
+  try {
     if (!body?.sessionId || !body?.decision) {
       return NextResponse.json(
         { error: "Missing required sessionId or decision (APPROVE | REJECT | MODIFY | SIMULATE_ROLLBACK)" },

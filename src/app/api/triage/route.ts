@@ -5,12 +5,26 @@ import type { AgentConfig, IncidentInput } from "@/lib/agent/types.ts";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  let body: { input?: IncidentInput; config?: AgentConfig } | null = null;
   try {
-    const body = (await request.json()) as {
+    body = (await request.json()) as {
       input?: IncidentInput;
       config?: AgentConfig;
     };
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid JSON request body." },
+      { status: 400 }
+    );
+  }
+  if (!body || typeof body !== "object") {
+    return NextResponse.json(
+      { error: "Request body must be a JSON object." },
+      { status: 400 }
+    );
+  }
 
+  try {
     const input = body.input;
     if (!input || !input.message || typeof input.message !== "string") {
       return NextResponse.json(
