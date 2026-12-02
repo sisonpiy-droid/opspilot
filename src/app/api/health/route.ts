@@ -1,10 +1,19 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { resolveDefaultMode } from "@/lib/agent/llm.ts";
+import { getOrgDeploymentMode } from "@/lib/agent/preventionEngine";
+import { isAuthSecretConfigured, resolvePrincipal } from "@/lib/platform/auth";
+import { getStorageMode, loadPlatformState } from "@/lib/platform/store";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const defaultMode = resolveDefaultMode();
+  const [principal, state] = await Promise.all([
+    resolvePrincipal(req),
+    loadPlatformState(),
+  ]);
+  const deploymentMode = await getOrgDeploymentMode(principal);
+
   return NextResponse.json(
     {
       status: "ok",
@@ -12,6 +21,11 @@ export async function GET() {
       version: "3.0.0",
       defaultMode,
       serverLlmConfigured: defaultMode !== "LOCAL_POLICY_ENGINE",
+      storageMode: getStorageMode(),
+      schemaVersion: state.schemaVersion,
+      authSecretConfigured: isAuthSecretConfigured(),
+      deploymentMode,
+      activeOrgId: principal.orgId,
       providers: ["local", "gemini", "openai", "anthropic"],
       nodes: 7,
       investigationTools: [
@@ -37,6 +51,10 @@ export async function GET() {
         "opentelemetry_span_waterfall",
         "immutable_audit_ledger",
         "reproducible_3way_ablation_evals",
+        "systemic_root_cause_prevention_clustering",
+        "four_safe_deployment_modes",
+        "editable_org_sop_knowledge_base",
+        "multilingual_dual_language_intake",
       ],
       timestamp: new Date().toISOString(),
     },

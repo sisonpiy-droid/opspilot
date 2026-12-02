@@ -8,23 +8,28 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test test/opspilot.test.mjs",
-    "eval": "node eval/run-eval.mjs"
+    "test": "node --import tsx --test test/opspilot.test.mjs test/ascension-platform.test.mjs",
+    "eval": "node eval/run-eval.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
+    "eval:ascension": "node --import tsx eval/run-ascension-eval.mjs"
   },
   "dependencies": {
     "gsap": "^3.15.1",
     "lucide-react": "^0.511.0",
     "next": "^15.3.2",
+    "pg": "^8.23.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "autoprefixer": "^10.4.21",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
+    "tsx": "^4.23.15",
     "typescript": "^5.8.3"
   }
 }

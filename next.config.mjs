@@ -8,6 +8,7 @@ const securityHeaders = [
 
 const nextConfig = {
   reactStrictMode: true,
+  serverExternalPackages: ['pg'],
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }];
   },

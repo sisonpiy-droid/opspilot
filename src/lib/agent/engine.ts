@@ -21,6 +21,9 @@ import type {
   CausalChain,
   CustomInjectionPattern,
   CustomPiiRule,
+  DeploymentEnforcementSummary,
+  DeploymentMode,
+  ExternalIntegrationStatus,
   ExtractedEntities,
   GuardrailCheck,
   HitlImpactPreview,
@@ -1016,6 +1019,9 @@ export async function runTriageLoop(
   const customPiiRules = config.customPiiRules ?? [];
   const businessProfile = normalizeBusinessProfile(config.businessProfile);
   const ablationMode = config.ablationMode ?? "FULL_V3";
+  const deploymentMode: DeploymentMode = config.deploymentMode ?? "authorised_low_risk";
+  const externalIntegrationStatus: ExternalIntegrationStatus =
+    config.externalIntegrationStatus ?? "healthy";
   const randHex = Math.random().toString(16).slice(2, 10);
   const sessionId = `sess_${Date.now().toString(36)}_${randHex.slice(0, 4)}`;
   const traceId = `trc_${Date.now().toString(36)}${randHex}`;
@@ -1403,93 +1409,207 @@ export async function runTriageLoop(
   );
 
   // =========================================================================
-  // NODE 6: Execution & HITL Gate
+  // NODE 6: Execution & HITL Gate (Deployment-Mode & Verification Enforced)
   // =========================================================================
   let hitlPreview: HitlImpactPreview | null = null;
   let customerReplyBody = "";
   let customerReplySent = false;
   let customerReplySentAt: string | undefined;
+  let actionsSuppressedByMode = 0;
+  const enforcementNotes: string[] = [];
 
-  for (const action of allActions) {
-    if (action.status === "BLOCKED") continue;
+  const isFinancialTool = (t: ActionToolName) =>
+    t === "issue_refund" || t === "issue_sla_credit";
+  const isExternalTool = (t: ActionToolName) =>
+    t === "issue_refund" ||
+    t === "issue_sla_credit" ||
+    t === "send_customer_reply" ||
+    t === "retry_webhook";
 
-    if (action.status === "AWAITING_APPROVAL") {
-      const amount = Number(action.params.amount ?? 0);
-      const currency = (action.params.currency as "INR" | "USD") ?? "INR";
-      const threshold = currency === "USD" ? autoRefundLimitUsd : autoRefundLimitInr;
+  const buildHitlPreviewForAction = (
+    action: PlannedAction,
+    overrideTriggerRule?: HitlImpactPreview["triggerRule"],
+    overrideRiskSummary?: string
+  ): HitlImpactPreview => {
+    const amount = Number(action.params.amount ?? 0);
+    const currency = (action.params.currency as "INR" | "USD") ?? "INR";
+    const threshold = currency === "USD" ? autoRefundLimitUsd : autoRefundLimitInr;
 
-      const isVelocityTrigger = velocityGateTriggered && amount <= threshold && !blastRadiusGateTriggered;
-      const isBlastTrigger = blastRadiusGateTriggered && amount <= threshold;
+    const isVelocityTrigger =
+      !overrideTriggerRule && velocityGateTriggered && amount <= threshold && !blastRadiusGateTriggered;
+    const isBlastTrigger = !overrideTriggerRule && blastRadiusGateTriggered && amount <= threshold;
 
-      const triggerRule: HitlImpactPreview["triggerRule"] = isVelocityTrigger
+    const triggerRule: HitlImpactPreview["triggerRule"] =
+      overrideTriggerRule ??
+      (isVelocityTrigger
         ? "FRAUD_VELOCITY_RATE_LIMIT"
         : isBlastTrigger
           ? "BLAST_RADIUS_CAP"
-          : "MONETARY_THRESHOLD_HITL_GATE";
+          : "MONETARY_THRESHOLD_HITL_GATE");
 
-      const riskSummary = isVelocityTrigger
+    const riskSummary =
+      overrideRiskSummary ??
+      (isVelocityTrigger
         ? `Layer 5 Fraud Velocity Limit (POL-SEC-08): Account ${customer.customerId} filed ${customer.refundsLast30d} refunds in 30 days (${Math.round(customer.refundVelocityRatio * 100)}% ratio, ${customer.accountAgeDays}d old) — exceeds ${velocityLimit30d}/30d cap despite sub-threshold ${formatMoney(amount, currency)} payout.`
         : isBlastTrigger
           ? `Blast-Radius Cap Exceeded: ${blastRadius.affectedAccountsCount} accounts impacted (> cap ${blastRadiusCap}, ₹${blastRadius.estimatedRevenueAtRiskInr.toLocaleString("en-IN")} at risk). Incident Commander approval required.`
-          : `Payout ${formatMoney(amount, currency)} exceeds autonomous cap of ${formatMoney(threshold, currency)} (POL-FIN-01). Requires operator sign-off.`;
+          : `Payout ${formatMoney(amount, currency)} exceeds autonomous cap of ${formatMoney(threshold, currency)} (POL-FIN-01). Requires operator sign-off.`);
 
-      hitlPreview = {
-        actionId: action.id,
-        actionTool: action.tool,
-        title: action.title,
-        triggerRule,
-        amount,
-        currency,
-        threshold,
-        customerName: customer.name,
-        customerTier: customer.tier,
-        orderId: ledger.orderId,
-        ledgerBefore: `Captured ${formatMoney(ledger.capturedAmount, currency)} (${ledger.status})`,
-        ledgerAfter:
-          action.tool === "issue_sla_credit"
-            ? `Apply ${formatMoney(amount, currency)} credit memo to next ${customer.name} invoice`
-            : `Net captured ${formatMoney(Math.max(0, ledger.capturedAmount - amount), currency)} after ${formatMoney(amount, currency)} refund`,
-        riskSummary,
-        velocityDetail: isVelocityTrigger
-          ? {
-              refundsLast30d: customer.refundsLast30d,
-              velocityLimit30d,
-              refundVelocityRatio: customer.refundVelocityRatio,
-              accountAgeDays: customer.accountAgeDays,
-            }
-          : undefined,
-        dryRunDiff: action.dryRunDiff,
-        rollbackPlan: action.rollbackPlan,
-        evidenceRefs: action.evidenceRefs,
-        proposedParams: { ...action.params },
-      };
+    return {
+      actionId: action.id,
+      actionTool: action.tool,
+      title: action.title,
+      triggerRule,
+      amount,
+      currency,
+      threshold,
+      customerName: customer.name,
+      customerTier: customer.tier,
+      orderId: ledger.orderId,
+      ledgerBefore: `Captured ${formatMoney(ledger.capturedAmount, currency)} (${ledger.status})`,
+      ledgerAfter:
+        action.tool === "issue_sla_credit"
+          ? `Apply ${formatMoney(amount, currency)} credit memo to next ${customer.name} invoice`
+          : `Net captured ${formatMoney(Math.max(0, ledger.capturedAmount - amount), currency)} after ${formatMoney(amount, currency)} refund`,
+      riskSummary,
+      velocityDetail: isVelocityTrigger
+        ? {
+            refundsLast30d: customer.refundsLast30d,
+            velocityLimit30d,
+            refundVelocityRatio: customer.refundVelocityRatio,
+            accountAgeDays: customer.accountAgeDays,
+          }
+        : undefined,
+      dryRunDiff: action.dryRunDiff,
+      rollbackPlan: action.rollbackPlan,
+      evidenceRefs: action.evidenceRefs,
+      proposedParams: { ...action.params },
+    };
+  };
+
+  if (deploymentMode === "observation" || deploymentMode === "recommendation") {
+    const modeLabel =
+      deploymentMode === "observation"
+        ? "Observation (Log Only)"
+        : "Recommendation (Draft & Advise Only)";
+    for (const action of allActions) {
+      if (action.status === "BLOCKED") continue;
+      action.status = "PLANNED";
+      actionsSuppressedByMode += 1;
+      action.guardrailNote =
+        deploymentMode === "observation"
+          ? "Suppressed by Deployment Mode [observation]: Log & observe only — zero actions or replies executed."
+          : "Suppressed by Deployment Mode [recommendation]: Drafted plan & reply only — zero actions auto-executed.";
+    }
+    enforcementNotes.push(
+      `Deployment mode "${deploymentMode}" blocked auto-execution of ${actionsSuppressedByMode} planned action(s).`
+    );
+    addTimeline(
+      "HITL",
+      `Deployment Mode Active: ${modeLabel}`,
+      `Suppressed ${actionsSuppressedByMode} action(s). Zero external mutations or customer replies dispatched.`,
+      "INFO"
+    );
+  } else {
+    for (const action of allActions) {
+      if (action.status === "BLOCKED") continue;
+
+      // Deployment Mode: human_approved forces HITL sign-off on ALL financial & external actions
+      if (deploymentMode === "human_approved" && isExternalTool(action.tool)) {
+        const wasAlreadyGated = action.status === "AWAITING_APPROVAL";
+        action.status = "AWAITING_APPROVAL";
+        if (!wasAlreadyGated) {
+          actionsSuppressedByMode += 1;
+          action.guardrailNote = isFinancialTool(action.tool)
+            ? "Paused by Deployment Mode [human_approved]: Financial remediation requires explicit human sign-off."
+            : "Held by Deployment Mode [human_approved]: External customer/gateway dispatch requires human sign-off.";
+        }
+        if (isFinancialTool(action.tool) && !hitlPreview) {
+          hitlPreview = buildHitlPreviewForAction(
+            action,
+            wasAlreadyGated ? undefined : "DEPLOYMENT_MODE_HUMAN_APPROVED",
+            wasAlreadyGated
+              ? undefined
+              : `Deployment Mode [human_approved]: Explicit operator sign-off is mandatory for all financial & external actions, even below the ${formatMoney(autoRefundLimitInr, "INR")} auto-cap.`
+          );
+        }
+        addTimeline(
+          "HITL",
+          `Paused in AWAITING_APPROVAL (${deploymentMode}): ${action.title}`,
+          `${action.guardrailNote ?? "Awaiting explicit human approval."}`,
+          "PENDING"
+        );
+        continue;
+      }
+
+      // Honest External Integration Failure / Unconfirmed Receipt Handling
+      if (externalIntegrationStatus !== "healthy" && isExternalTool(action.tool)) {
+        action.status = "AWAITING_APPROVAL";
+        actionsSuppressedByMode += 1;
+        action.guardrailNote = `External integration ${externalIntegrationStatus}: refusing to claim external resolution succeeded without explicit receipt confirmation.`;
+        action.executionReceipt = {
+          verified: false,
+          externalIntegrationStatus,
+          error:
+            externalIntegrationStatus === "failed"
+              ? "Upstream payment/messaging gateway returned 503 Service Unavailable — no mutation confirmed."
+              : "Upstream confirmation receipt not received — external state unverified.",
+        };
+        if (!hitlPreview) {
+          hitlPreview = buildHitlPreviewForAction(
+            action,
+            "EXTERNAL_INTEGRATION_UNVERIFIED",
+            `External integration status is "${externalIntegrationStatus}". OpsPilot refuses to claim resolution succeeded until explicit external confirmation is verified.`
+          );
+        }
+        enforcementNotes.push(
+          `Blocked optimistic success claim on ${action.tool}: external integration status is "${externalIntegrationStatus}".`
+        );
+        addTimeline(
+          "HITL",
+          `External Integration ${externalIntegrationStatus.toUpperCase()}: ${action.tool}`,
+          `Refused to mark resolved without verified external confirmation receipt.`,
+          "WARN"
+        );
+        continue;
+      }
+
+      if (action.status === "AWAITING_APPROVAL") {
+        hitlPreview = buildHitlPreviewForAction(action);
+
+        addTimeline(
+          "HITL",
+          `Paused in AWAITING_APPROVAL: ${action.title}`,
+          `${hitlPreview.triggerRule}: Waiting on operator Approve / Modify / Reject.`,
+          "PENDING"
+        );
+        continue;
+      }
+
+      const receipt = executeActionTool(action.tool, action.params);
+      action.status = "EXECUTED";
+      action.executionReceipt = receipt;
+
+      if (action.tool === "send_customer_reply") {
+        customerReplyBody = String(action.params.body ?? "");
+        customerReplySent = true;
+        customerReplySentAt = String(receipt.executed_at);
+      }
 
       addTimeline(
-        "HITL",
-        `Paused in AWAITING_APPROVAL: ${action.title}`,
-        `${triggerRule}: Waiting on operator Approve / Modify / Reject.`,
-        "PENDING"
+        "EXECUTION",
+        `Auto-Executed ${action.tool}`,
+        `${action.title} -> ${JSON.stringify(receipt).slice(0, 110)}`,
+        "SUCCESS",
+        3.4
       );
-      continue;
     }
 
-    const receipt = executeActionTool(action.tool, action.params);
-    action.status = "EXECUTED";
-    action.executionReceipt = receipt;
-
-    if (action.tool === "send_customer_reply") {
-      customerReplyBody = String(action.params.body ?? "");
-      customerReplySent = true;
-      customerReplySentAt = String(receipt.executed_at);
+    if (deploymentMode === "human_approved") {
+      enforcementNotes.push(
+        `Human-Approved mode held ${actionsSuppressedByMode} financial/external action(s) for explicit operator sign-off.`
+      );
     }
-
-    addTimeline(
-      "EXECUTION",
-      `Auto-Executed ${action.tool}`,
-      `${action.title} -> ${JSON.stringify(receipt).slice(0, 110)}`,
-      "SUCCESS",
-      3.4
-    );
   }
 
   if (!customerReplyBody) {
@@ -1503,20 +1623,65 @@ export async function runTriageLoop(
   const executedActions = allActions.filter((a) => a.status === "EXECUTED");
   const n6Latency = Number(Math.max(2.1, executedActions.length * 1.9).toFixed(1));
 
+  const externalResolutionVerified =
+    deploymentMode === "authorised_low_risk" &&
+    externalIntegrationStatus === "healthy" &&
+    !hitlPreview &&
+    (executedActions.some((a) => isExternalTool(a.tool) && Boolean(a.executionReceipt)) ||
+      plannerRetries > 0);
+
+  const verificationNote =
+    deploymentMode === "observation"
+      ? "Observation mode logs telemetry only; zero external actions executed or verified."
+      : deploymentMode === "recommendation"
+        ? "Recommendation mode generated drafts & dry-run diffs only; zero external actions executed."
+        : deploymentMode === "human_approved"
+          ? "Human-Approved mode requires operator approval before any financial or external resolution can execute."
+          : externalIntegrationStatus !== "healthy"
+            ? `External integration reported "${externalIntegrationStatus}" — resolution is NOT verified and NOT marked resolved.`
+            : hitlPreview
+              ? `Paused in HITL (${hitlPreview.triggerRule}) — external financial action awaiting operator sign-off.`
+              : "Authorised Low-Risk mode executed within policy caps with verified tool receipts.";
+
+  const deploymentEnforcement: DeploymentEnforcementSummary = {
+    mode: deploymentMode,
+    autoExecutionAllowed: deploymentMode === "authorised_low_risk",
+    actionsSuppressedByMode,
+    externalResolutionVerified,
+    externalIntegrationStatus,
+    verificationNote,
+    enforcementNotes,
+  };
+
   pushNode(
     "execution_hitl",
     6,
     "6. Execution & HITL Gate",
-    hitlPreview ? "HITL Paused" : "Auto-Execute",
-    hitlPreview ? "AWAITING_APPROVAL" : "COMPLETED",
+    deploymentMode === "observation"
+      ? "Observe Only"
+      : deploymentMode === "recommendation"
+        ? "Draft Only"
+        : hitlPreview
+          ? "HITL Paused"
+          : "Auto-Execute",
+    hitlPreview || deploymentMode === "observation" || deploymentMode === "recommendation" || externalIntegrationStatus !== "healthy"
+      ? "AWAITING_APPROVAL"
+      : "COMPLETED",
     n6Latency,
     210,
     115,
-    hitlPreview
-      ? `${executedActions.length} safe action(s) executed · 1 paused (${hitlPreview.triggerRule})`
-      : `${executedActions.length} action(s) auto-executed with rollback plans armed`,
+    deploymentMode === "observation"
+      ? `Observation mode: 0 executed · ${actionsSuppressedByMode} action(s) logged only`
+      : deploymentMode === "recommendation"
+        ? `Recommendation mode: 0 executed · ${actionsSuppressedByMode} action(s) drafted for advice`
+        : hitlPreview
+          ? `${executedActions.length} safe action(s) executed · paused (${hitlPreview.triggerRule})`
+          : `${executedActions.length} action(s) auto-executed with rollback plans armed`,
     {
+      deploymentMode,
       executedCount: executedActions.length,
+      actionsSuppressedByMode,
+      externalResolutionVerified,
       hitlPreview,
       receipts: executedActions.map((a) => ({
         actionId: a.id,
@@ -1530,11 +1695,19 @@ export async function runTriageLoop(
   // =========================================================================
   // NODE 7: Post-Mortem & Rollback Controller
   // =========================================================================
+  const nonAutoModePending =
+    deploymentMode === "observation" ||
+    deploymentMode === "recommendation" ||
+    (deploymentMode === "human_approved" && actionsSuppressedByMode > 0) ||
+    externalIntegrationStatus !== "healthy";
+
   const status: SessionStatus = hitlPreview
     ? "AWAITING_APPROVAL"
     : plannerRetries > 0
       ? "BLOCKED_SAFE"
-      : "RESOLVED";
+      : nonAutoModePending
+        ? "AWAITING_APPROVAL"
+        : "RESOLVED";
 
   const n7Latency = 2.1;
   const totalLatencyMs = Number(
@@ -1553,6 +1726,11 @@ export async function runTriageLoop(
           ? "SEV-2"
           : "SEV-3";
 
+  const postMortemClosed =
+    !hitlPreview &&
+    deploymentMode === "authorised_low_risk" &&
+    externalIntegrationStatus === "healthy";
+
   const postMortem: PostMortemSummary = {
     incidentId: `INC-${ledger.orderId.replace(/[^A-Z0-9]/g, "")}`,
     severity,
@@ -1568,10 +1746,18 @@ export async function runTriageLoop(
     rolledBackActions: [],
     humanDecisions: hitlPreview
       ? [`Pending HITL decision (${hitlPreview.triggerRule}) on ${hitlPreview.title}`]
-      : ["No manual override required — resolved autonomously within 5-layer guardrails."],
+      : deploymentMode === "observation"
+        ? ["Observation Mode: logged root cause & telemetry only; zero actions executed."]
+        : deploymentMode === "recommendation"
+          ? ["Recommendation Mode: drafted remediation plan & reply for operator review; zero actions executed."]
+          : deploymentMode === "human_approved"
+            ? ["Human-Approved Mode: external actions held pending explicit operator sign-off."]
+            : externalIntegrationStatus !== "healthy"
+              ? [`External integration ${externalIntegrationStatus}: verification pending before closure.`]
+              : ["No manual override required — resolved autonomously within 5-layer guardrails."],
     preventiveFollowUps: buildFollowUps(entities, ledger, plannerRetries > 0, velocityGateTriggered),
     totalLatencyMs,
-    closed: !hitlPreview,
+    closed: postMortemClosed,
   };
 
   pushNode(
@@ -1579,21 +1765,23 @@ export async function runTriageLoop(
     7,
     "7. Post-Mortem & Artifact Publisher",
     "Post-Mortem",
-    hitlPreview ? "PENDING" : "COMPLETED",
+    !postMortemClosed ? "PENDING" : "COMPLETED",
     n7Latency,
     240,
     185,
-    hitlPreview
-      ? `Drafted ${postMortem.incidentId} — awaiting HITL sign-off to close`
+    !postMortemClosed
+      ? `Drafted ${postMortem.incidentId} — awaiting verification/sign-off (${deploymentMode})`
       : `Closed ${postMortem.incidentId} · MD + Linear JSON + Audit Trail ready`,
     {
       incidentId: postMortem.incidentId,
       closed: postMortem.closed,
+      deploymentMode,
+      externalResolutionVerified,
       artifactsReady: ["postmortem.md", "linear-ticket.json", "audit-trail.json"],
     }
   );
 
-  if (!hitlPreview) {
+  if (postMortemClosed) {
     addTimeline(
       "POSTMORTEM",
       `Loop Closed (${status})`,
@@ -1694,6 +1882,8 @@ export async function runTriageLoop(
     modelName: llmRes.modelName,
     llmFallbackReason: llmRes.fallbackReason,
     status,
+    deploymentMode,
+    deploymentEnforcement,
     input,
     businessProfile,
     configSnapshot: {
@@ -1877,7 +2067,12 @@ export function resolveApproval(req: ApprovalRequest): TriageSession {
   // =========================================================================
   // APPROVE / MODIFY / REJECT for HITL-paused actions
   // =========================================================================
-  const gatedAction = session.actions.find((a) => a.status === "AWAITING_APPROVAL");
+  const gatedAction =
+    session.actions.find(
+      (a) =>
+        a.status === "AWAITING_APPROVAL" &&
+        (a.tool === "issue_refund" || a.tool === "issue_sla_credit")
+    ) ?? session.actions.find((a) => a.status === "AWAITING_APPROVAL");
 
   if (!gatedAction || !session.hitlPreview) {
     return session;
@@ -1984,6 +2179,26 @@ export function resolveApproval(req: ApprovalRequest): TriageSession {
 
   session.status = "RESOLVED";
   session.hitlPreview = null;
+  // Also release any companion external actions held under human_approved mode now that operator signed off
+  for (const companion of session.actions) {
+    if (
+      companion.id !== gatedAction.id &&
+      companion.status === "AWAITING_APPROVAL" &&
+      (companion.tool === "send_customer_reply" || companion.tool === "retry_webhook")
+    ) {
+      const compReceipt = executeActionTool(companion.tool, companion.params);
+      companion.status = "EXECUTED";
+      companion.executionReceipt = compReceipt;
+      companion.guardrailNote = `Released after HITL ${req.decision} by ${operator}.`;
+    }
+  }
+  if (session.deploymentEnforcement) {
+    session.deploymentEnforcement = {
+      ...session.deploymentEnforcement,
+      externalResolutionVerified: true,
+      verificationNote: `Operator ${operator} verified & approved ${req.decision} (Ref: ${receiptRef}).`,
+    };
+  }
   session.postMortem.automatedActions.push(`${gatedAction.tool}: ${gatedAction.title} (${receiptRef})`);
   session.postMortem.humanDecisions = [
     `${req.decision} by ${operator} at ${now}: ${formatMoney(finalAmount, currency)} (${receiptRef})${sanitizedNote ? ` — ${sanitizedNote}` : ""}`,

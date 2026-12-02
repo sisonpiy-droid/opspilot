@@ -9,6 +9,7 @@ import {
   CornerDownLeft,
   Download,
   FileText,
+  GitMerge,
   Inbox,
   Network,
   Play,
@@ -24,6 +25,7 @@ export type NavView =
   | "guide"
   | "inbox"
   | "import"
+  | "prevention"
   | "policies"
   | "audit"
   | "integrations"
@@ -182,6 +184,18 @@ export function CommandPalette({
         icon: Building2,
         onSelect: () => {
           onNavigate("settings");
+          onClose();
+        },
+      },
+      {
+        id: "nav-prevention",
+        group: "Navigation",
+        label: "Prevention & Deployment Modes",
+        sublabel: "4-mode safe switcher, root-cause clusters, Org SOP KB & multilingual drafts",
+        shortcut: "G R",
+        icon: GitMerge,
+        onSelect: () => {
+          onNavigate("prevention");
           onClose();
         },
       },

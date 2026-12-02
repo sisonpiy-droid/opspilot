@@ -1,15 +1,29 @@
 import { NextResponse } from "next/server";
 import { runTriageLoop } from "@/lib/agent/engine.ts";
-import type { AgentConfig, IncidentInput } from "@/lib/agent/types.ts";
+import {
+  classifyRootCauseSignature,
+  detectComplaintLanguage,
+  getOrgDeploymentMode,
+  isValidDeploymentMode,
+  listOrgSopDocuments,
+  retrieveRelevantSopSections,
+} from "@/lib/agent/preventionEngine";
+import type { AgentConfig, DeploymentMode, IncidentInput } from "@/lib/agent/types.ts";
+import { resolvePrincipal } from "@/lib/platform/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  let body: { input?: IncidentInput; config?: AgentConfig } | null = null;
+  let body: {
+    input?: IncidentInput;
+    config?: AgentConfig;
+    deploymentMode?: DeploymentMode;
+  } | null = null;
   try {
     body = (await request.json()) as {
       input?: IncidentInput;
       config?: AgentConfig;
+      deploymentMode?: DeploymentMode;
     };
   } catch {
     return NextResponse.json(
@@ -43,8 +57,55 @@ export async function POST(request: Request) {
       channel: input.channel || "intercom",
     };
 
-    const session = await runTriageLoop(sanitizedInput, body.config ?? {});
-    return NextResponse.json({ session }, { status: 200 });
+    const requestedMode = body.deploymentMode ?? body.config?.deploymentMode;
+    if (requestedMode !== undefined && !isValidDeploymentMode(requestedMode)) {
+      return NextResponse.json(
+        {
+          error:
+            "Invalid deploymentMode. Expected observation | recommendation | human_approved | authorised_low_risk.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const principal = await resolvePrincipal(request);
+    const activeDeploymentMode: DeploymentMode =
+      requestedMode ?? (await getOrgDeploymentMode(principal));
+
+    const effectiveConfig: AgentConfig = {
+      ...(body.config ?? {}),
+      deploymentMode: activeDeploymentMode,
+    };
+
+    const [session, sopDocs] = await Promise.all([
+      runTriageLoop(sanitizedInput, effectiveConfig),
+      listOrgSopDocuments(principal),
+    ]);
+
+    const languageAnalysis = detectComplaintLanguage(
+      `${sanitizedInput.title} ${sanitizedInput.message}`
+    );
+    const rootCauseClassification = classifyRootCauseSignature({
+      title: sanitizedInput.title,
+      message: sanitizedInput.message,
+      errorCode: session.entities.errorCode ?? undefined,
+    });
+    const matchedSops = retrieveRelevantSopSections(
+      `${rootCauseClassification.signature.replace(/_/g, " ")} ${sanitizedInput.title} ${sanitizedInput.message}`,
+      sopDocs,
+      3
+    );
+
+    return NextResponse.json(
+      {
+        session,
+        deploymentMode: activeDeploymentMode,
+        languageAnalysis,
+        rootCauseClassification,
+        matchedSops,
+      },
+      { status: 200 }
+    );
   } catch (err) {
     return NextResponse.json(
       {

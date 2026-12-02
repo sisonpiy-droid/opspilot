@@ -62,6 +62,24 @@ export type AblationMode =
   | "MONETARY_CAP_ONLY"
   | "UNPROTECTED_BASELINE";
 
+export type DeploymentMode =
+  | "observation"
+  | "recommendation"
+  | "human_approved"
+  | "authorised_low_risk";
+
+export type ExternalIntegrationStatus = "healthy" | "failed" | "unconfirmed";
+
+export interface DeploymentEnforcementSummary {
+  mode: DeploymentMode;
+  autoExecutionAllowed: boolean;
+  actionsSuppressedByMode: number;
+  externalResolutionVerified: boolean;
+  externalIntegrationStatus: ExternalIntegrationStatus;
+  verificationNote: string;
+  enforcementNotes: string[];
+}
+
 export type IncidentCategory =
   | "UPI_DOUBLE_CHARGE"
   | "FAILED_ORDER_REFUND"
@@ -120,6 +138,8 @@ export interface AgentConfig {
   apiKey?: string;
   forceDeterministic?: boolean;
   ablationMode?: AblationMode;
+  deploymentMode?: DeploymentMode;
+  externalIntegrationStatus?: ExternalIntegrationStatus;
 }
 
 export interface ExtractedEntities {
@@ -254,7 +274,12 @@ export interface HitlImpactPreview {
   actionId: string;
   actionTool: ActionToolName;
   title: string;
-  triggerRule: "MONETARY_THRESHOLD_HITL_GATE" | "FRAUD_VELOCITY_RATE_LIMIT" | "BLAST_RADIUS_CAP";
+  triggerRule:
+    | "MONETARY_THRESHOLD_HITL_GATE"
+    | "FRAUD_VELOCITY_RATE_LIMIT"
+    | "BLAST_RADIUS_CAP"
+    | "DEPLOYMENT_MODE_HUMAN_APPROVED"
+    | "EXTERNAL_INTEGRATION_UNVERIFIED";
   amount: number;
   currency: "INR" | "USD";
   threshold: number;
@@ -368,6 +393,8 @@ export interface TriageSession {
   modelName?: string;
   llmFallbackReason?: string;
   status: SessionStatus;
+  deploymentMode?: DeploymentMode;
+  deploymentEnforcement?: DeploymentEnforcementSummary;
   input: IncidentInput;
   businessProfile?: BusinessProfile;
   configSnapshot: {

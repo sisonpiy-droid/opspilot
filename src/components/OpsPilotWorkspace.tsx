@@ -9,6 +9,7 @@ import {
   Clock,
   Cpu,
   FileText,
+  GitMerge,
   Inbox,
   Menu,
   Network,
@@ -30,6 +31,7 @@ import type {
   AuditEventType,
   AuditLogEntry,
   BusinessProfile,
+  DeploymentMode,
   EngineMode,
   EnterprisePolicyConfig,
   EvalReport,
@@ -72,9 +74,15 @@ import { HowToUseView } from "./HowToUseView.tsx";
 import { IncidentInboxView } from "./IncidentInboxView.tsx";
 import { IntegrationsView } from "./IntegrationsView.tsx";
 import { PolicyEngineView } from "./PolicyEngineView.tsx";
+import { PreventionCenterView } from "./PreventionCenterView.tsx";
 import { ResearchEvalsView } from "./ResearchEvalsView.tsx";
 import { SettingsView } from "./SettingsView.tsx";
 import { TicketImportView } from "./TicketImportView.tsx";
+import {
+  AscensionPlatformDock,
+  type PlatformTheme,
+} from "./platform/AscensionPlatformDock";
+import type { UxLayer } from "@/lib/platform/types";
 
 interface OpsPilotWorkspaceProps {
   presets: PresetIncident[];
@@ -108,12 +116,32 @@ const VIEW_LABELS: Record<NavView, string> = {
   guide: "How to Use",
   inbox: "Incident Inbox",
   import: "Import / New Ticket",
+  prevention: "Prevention & Modes",
   policies: "Policy Engine",
   audit: "Audit Ledger",
   integrations: "Integrations",
   evals: "Research & Evals",
   architecture: "Architecture",
   settings: "Settings · Business & Models",
+};
+
+const OPSPILOT_PLATFORM_THEME: PlatformTheme = {
+  mode: "dark",
+  accentBg: "bg-emerald-500",
+  accentText: "text-[#05080B]",
+  accentBorder: "border-emerald-500/40",
+  panelBg: "bg-[#070B0F]/95",
+  cardBg: "bg-[#0B1116]",
+  borderColor: "border-emerald-500/20",
+  primaryText: "text-slate-100",
+  mutedText: "text-slate-400",
+};
+
+const DEPLOYMENT_MODE_SHORT: Record<DeploymentMode, string> = {
+  observation: "OBSERVE",
+  recommendation: "ADVISE",
+  human_approved: "HITL",
+  authorised_low_risk: "AUTO-CAP",
 };
 
 export function OpsPilotWorkspace({
@@ -127,6 +155,8 @@ export function OpsPilotWorkspace({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
+  const [uxLayer, setUxLayer] = useState<UxLayer>("operator");
+  const [deploymentMode, setDeploymentMode] = useState<DeploymentMode>("human_approved");
 
   // Queue & Active Incident State
   const [tickets, setTickets] = useState<QueueTicket[]>(() => buildInitialQueue(presets));
@@ -210,6 +240,23 @@ export function OpsPilotWorkspace({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  const refreshOrgDeploymentMode = useCallback(async () => {
+    try {
+      const res = await fetch("/api/prevention", { cache: "no-store" });
+      if (res.ok) {
+        const json = (await res.json()) as { deploymentMode?: DeploymentMode };
+        if (json.deploymentMode) setDeploymentMode(json.deploymentMode);
+      }
+    } catch {
+      // Non-blocking
+    }
+  }, []);
+
+  // Hydrate active server-persisted deployment mode on mount
+  useEffect(() => {
+    void refreshOrgDeploymentMode();
+  }, [refreshOrgDeploymentMode]);
 
   // Hydration-safe clock tick for live SLA compliance % in top telemetry bar
   useEffect(() => {
@@ -787,6 +834,15 @@ export function OpsPilotWorkspace({
           shortLabel: "Import",
           icon: Plus,
         },
+        {
+          id: "prevention",
+          label: "Prevention & Modes",
+          shortLabel: "Prevent",
+          icon: GitMerge,
+          badge: DEPLOYMENT_MODE_SHORT[deploymentMode],
+          railBadge: deploymentMode === "observation" ? "OBS" : deploymentMode === "recommendation" ? "ADV" : undefined,
+          badgeTone: deploymentMode === "authorised_low_risk" ? "emerald" : "amber",
+        },
       ],
     },
     {
@@ -1077,6 +1133,23 @@ export function OpsPilotWorkspace({
             <span>SYSTEMS ARMED 5/5</span>
           </button>
 
+          {/* Active Safe Deployment Mode Pill (clickable to Prevention & Modes) */}
+          <button
+            type="button"
+            onClick={() => handleNavigate("prevention")}
+            title={`Active Server-Persisted Deployment Mode: ${deploymentMode} — Click to switch mode or inspect systemic clusters`}
+            className={`hidden items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider transition xl:inline-flex ${
+              deploymentMode === "authorised_low_risk"
+                ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                : deploymentMode === "human_approved"
+                  ? "border-amber-500/35 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
+                  : "border-cyan-500/35 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20"
+            }`}
+          >
+            <GitMerge className="h-3 w-3" />
+            <span>MODE: {DEPLOYMENT_MODE_SHORT[deploymentMode]}</span>
+          </button>
+
           {/* Live Telemetry Ticker Strip: SLA % · Pending HITL · Mean Triage ms */}
           <div className="hidden items-center gap-1.5 font-mono text-[11px] lg:flex">
             <div
@@ -1226,7 +1299,7 @@ export function OpsPilotWorkspace({
 
                       {item.railBadge && (
                         <span
-                          className={`absolute right-1 top-1 min-w-[16px] rounded-full px-1 font-mono text-[9px] font-bold leading-[14px] tabular-nums ${
+                          className={`absolute right-0.5 top-0.5 min-w-[14px] rounded-full px-1 font-mono text-[8px] font-bold leading-[12px] tabular-nums ${
                             item.badgeTone === "amber"
                               ? "border border-amber-400/50 bg-[#F59E0B] text-[#05080B] shadow-[0_0_10px_rgba(245,158,11,0.5)]"
                               : item.badgeTone === "emerald"
@@ -1341,6 +1414,14 @@ export function OpsPilotWorkspace({
 
             {activeView === "import" && <TicketImportView onAddTickets={handleAddTickets} />}
 
+            {activeView === "prevention" && (
+              <PreventionCenterView
+                tickets={tickets}
+                uxLayer={uxLayer}
+                onDeploymentModeChange={setDeploymentMode}
+              />
+            )}
+
             {activeView === "policies" && (
               <PolicyEngineView policy={policy} onUpdatePolicy={handleUpdatePolicy} />
             )}
@@ -1409,6 +1490,29 @@ export function OpsPilotWorkspace({
           );
         }}
         onToggleTelemetry={() => setShowTelemetry((s) => !s)}
+      />
+
+      {/* Project Ascension — Autonomous Platform Dock (AI Workspace, Evidence, Control Plane, Memory & Multi-Org RBAC) */}
+      <AscensionPlatformDock
+        appName="OpsPilot"
+        theme={OPSPILOT_PLATFORM_THEME}
+        activeEntityId={selectedTicket?.session?.postMortem.incidentId ?? selectedTicket?.id}
+        activeEntityName={selectedTicket?.input.title}
+        activeView={VIEW_LABELS[activeView]}
+        contextSummary={
+          selectedTicket
+            ? `Ticket ${selectedTicket.id} (${selectedTicket.status}) · Mode: ${deploymentMode} · ${
+                selectedTicket.session
+                  ? `${selectedTicket.session.classification.severity} · ${selectedTicket.session.blastRadius.affectedAccountsCount} acct(s) · ${selectedTicket.session.rootCause.slice(0, 140)}`
+                  : selectedTicket.input.title
+              }`
+            : `Active Deployment Mode: ${deploymentMode} · Queue size: ${tickets.length}`
+        }
+        uxLayer={uxLayer}
+        onUxLayerChange={setUxLayer}
+        onPrincipalChange={() => {
+          void refreshOrgDeploymentMode();
+        }}
       />
     </div>
   );

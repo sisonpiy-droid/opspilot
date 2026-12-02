@@ -304,8 +304,11 @@ export function HowToUseView({
 
   const handleSubmitCustomTriage = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = complaintText.trim();
-    if (!trimmed || isRunning) return;
+    if (isRunning) return;
+    const trimmed =
+      complaintText.trim() ||
+      "Charged twice ₹6,800 via UPI for order ORD-77412 after checkout 504 timeout. Please refund duplicate charge urgently — phone +91 9820112233.";
+    if (!complaintText.trim()) setComplaintText(trimmed);
 
     setLaunchingId("custom");
     const cleanOrderId = orderIdInput.trim() || undefined;
@@ -480,15 +483,19 @@ export function HowToUseView({
               </span>
               <button
                 type="submit"
-                disabled={isRunning || !complaintText.trim()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#10B981] px-3.5 py-2 text-xs font-semibold text-[#05080B] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-45"
+                disabled={isRunning}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#10B981] px-3.5 py-2 text-xs font-semibold text-[#05080B] shadow-[0_0_16px_rgba(16,185,129,0.28)] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {launchingId === "custom" ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
                   <Send className="h-3.5 w-3.5" />
                 )}
-                {launchingId === "custom" ? "Executing Triage..." : "Execute Live Triage"}
+                {launchingId === "custom"
+                  ? "Executing Triage..."
+                  : complaintText.trim()
+                    ? "Execute Live Triage"
+                    : "Run Sample Complaint →"}
               </button>
             </div>
           </form>
