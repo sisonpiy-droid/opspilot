@@ -142,19 +142,22 @@ export function IncidentDetailView({
     }
   }, [session?.sessionId, ticket?.id]);
 
-  // GSAP tactical panel stagger on ticket/session change
+  // Subtle non-opacity tactical panel settle on ticket/session change
   useEffect(() => {
     const el = detailRef.current;
     if (!el || prefersReducedMotion()) return;
     const ctx = gsap.context(() => {
-      gsap.from(".detail-panel", {
-        y: 10,
-        opacity: 0,
-        duration: 0.36,
-        stagger: 0.05,
-        ease: "power2.out",
-        clearProps: "transform,opacity",
-      });
+      gsap.fromTo(
+        ".detail-panel",
+        { y: 4 },
+        {
+          y: 0,
+          duration: 0.22,
+          stagger: 0.03,
+          ease: "power2.out",
+          clearProps: "transform",
+        }
+      );
     }, detailRef);
     return () => ctx.revert();
   }, [ticket?.id, session?.sessionId]);

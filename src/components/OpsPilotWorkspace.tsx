@@ -1368,7 +1368,7 @@ export function OpsPilotWorkspace({
           )}
 
           {/* Active Tactical Carbon Micro-Grid Surface */}
-          <main className="tactical-grid-bg min-h-0 flex-1 overflow-y-auto">
+          <main className="tactical-grid-bg min-h-0 flex-1 overflow-y-auto pb-24">
             {activeView === "guide" && (
               <HowToUseView
                 businessProfile={businessProfile}

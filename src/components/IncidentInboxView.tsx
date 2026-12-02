@@ -120,19 +120,22 @@ export function IncidentInboxView({
     return () => clearInterval(t);
   }, []);
 
-  // GSAP stagger reveal for inbox queue items on mount
+  // Subtle non-opacity entrance for inbox queue items (never hides rows at opacity: 0)
   useEffect(() => {
     const el = queueRef.current;
     if (!el || prefersReducedMotion()) return;
     const ctx = gsap.context(() => {
-      gsap.from(".inbox-ticket-row", {
-        x: -8,
-        opacity: 0,
-        duration: 0.32,
-        stagger: 0.04,
-        ease: "power2.out",
-        clearProps: "transform,opacity",
-      });
+      gsap.fromTo(
+        ".inbox-ticket-row",
+        { x: -4 },
+        {
+          x: 0,
+          duration: 0.22,
+          stagger: 0.025,
+          ease: "power2.out",
+          clearProps: "transform",
+        }
+      );
     }, queueRef);
     return () => ctx.revert();
   }, [statusFilter]);
@@ -319,7 +322,7 @@ export function IncidentInboxView({
           </div>
 
           {/* Scrollable Ticket List */}
-          <div ref={queueRef} className="flex-1 divide-y divide-slate-800/70 overflow-y-auto">
+          <div ref={queueRef} className="flex-1 divide-y divide-slate-800/70 overflow-y-auto pb-24">
             {filteredTickets.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500">
                 No tickets match this filter.
@@ -401,7 +404,7 @@ export function IncidentInboxView({
         </aside>
 
         {/* RIGHT PANE: Incident Detail Workspace */}
-        <div className="min-w-0 flex-1 overflow-y-auto">
+        <div className="min-w-0 flex-1 overflow-y-auto pb-24">
           <IncidentDetailView
             ticket={selectedTicket}
             isRunning={isRunning}

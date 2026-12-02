@@ -283,20 +283,23 @@ export function HowToUseView({
     return selected.length === 3 ? selected : presets.slice(0, 3);
   }, [presets]);
 
-  // GSAP tactical panel stagger reveal on view mount
+  // Subtle non-opacity tactical panel settle on view mount
   useEffect(() => {
     const el = containerRef.current;
     if (!el || prefersReducedMotion()) return;
 
     const ctx = gsap.context(() => {
-      gsap.from(".guide-reveal", {
-        y: 14,
-        opacity: 0,
-        duration: 0.45,
-        stagger: 0.06,
-        ease: "power2.out",
-        clearProps: "transform,opacity",
-      });
+      gsap.fromTo(
+        ".guide-reveal",
+        { y: 6 },
+        {
+          y: 0,
+          duration: 0.25,
+          stagger: 0.03,
+          ease: "power2.out",
+          clearProps: "transform",
+        }
+      );
     }, containerRef);
 
     return () => ctx.revert();

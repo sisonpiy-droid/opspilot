@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   BookMarked,
   CheckCircle2,
@@ -19,9 +20,11 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  TrendingDown,
   UserCheck,
   Wrench,
 } from "lucide-react";
+import { openEvidenceInspector } from "@/components/platform/AscensionPlatformDock";
 import type {
   DeploymentModeSpec,
   DualLanguageDraftResult,
@@ -188,6 +191,421 @@ function statusPillClasses(status: RootCauseClusterRecord["status"]): string {
     default:
       return "border-rose-500/40 bg-rose-500/15 text-rose-300";
   }
+}
+
+function formatInrCompact(amount: number): string {
+  if (amount >= 100000) return `₹${(amount / 100000).toFixed(2)}L`;
+  if (amount >= 1000) return `₹${(amount / 1000).toFixed(1)}k`;
+  return `₹${Math.round(amount).toLocaleString("en-IN")}`;
+}
+
+function truncateLabel(text: string, maxLen: number): string {
+  return text.length > maxLen ? `${text.slice(0, maxLen - 1).trim()}…` : text;
+}
+
+function SystemicRecurrenceChart({
+  clusters,
+  onInspectEvidence,
+}: {
+  clusters: RootCauseClusterRecord[];
+  onInspectEvidence: (query: string) => void;
+}) {
+  if (clusters.length === 0) return null;
+
+  const observedMax = Math.max(
+    10,
+    ...clusters.flatMap((c) => [
+      c.preMitigationRecurrencePct,
+      c.postMitigationRecurrencePct ?? 0,
+    ])
+  );
+  const scaleMax = Math.min(100, Math.max(20, Math.ceil(observedMax / 10) * 10));
+  const totalExposure = clusters.reduce(
+    (sum, c) => sum + (c.recommendation.estimatedWeeklySavingsInr || 0),
+    0
+  );
+  const maxExposure = Math.max(
+    1,
+    ...clusters.map((c) => c.recommendation.estimatedWeeklySavingsInr || 0)
+  );
+  const verifiedClusters = clusters.filter(
+    (c) => c.postMitigationRecurrencePct !== null
+  );
+  const avgDropPp =
+    verifiedClusters.length > 0
+      ? verifiedClusters.reduce(
+          (sum, c) =>
+            sum + (c.preMitigationRecurrencePct - (c.postMitigationRecurrencePct ?? 0)),
+          0
+        ) / verifiedClusters.length
+      : null;
+
+  const viewW = 760;
+  const headerH = 28;
+  const rowH = 54;
+  const footerPad = 10;
+  const viewH = headerH + clusters.length * rowH + footerPad;
+
+  const labelEndX = 190;
+  const chartX = 204;
+  const barAxisW = 286;
+  const exposureX = 596;
+  const exposureW = 152;
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
+
+  return (
+    <div className="tactical-card rounded-xl p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <TrendingDown className="h-3.5 w-3.5 text-emerald-400" />
+            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-slate-100 sm:text-sm">
+              Systemic Incident Recurrence &amp; Exposure
+            </h3>
+            <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-emerald-300">
+              {avgDropPp !== null
+                ? `AVG DROP -${avgDropPp.toFixed(1)}pp`
+                : `${clusters.length} CLUSTER${clusters.length > 1 ? "S" : ""} · TARGET 0%`}
+            </span>
+          </div>
+          <p className="mt-0.5 font-mono text-[10px] text-slate-400">
+            Pre-Fix vs Post-Fix recurrence rate (%) and weekly preventable exposure per root-cause cluster
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-slate-400">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-sm bg-[#F59E0B]" />
+            Pre-Fix %
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-sm bg-[#10B981]" />
+            Post-Fix %
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-sm bg-[#06B6D4]" />
+            Weekly Exposure
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-3 overflow-x-auto rounded-lg border border-slate-800/85 bg-[#070C10] p-2.5">
+        <svg
+          viewBox={`0 0 ${viewW} ${viewH}`}
+          className="min-w-[600px] w-full h-auto"
+          role="img"
+          aria-label="Systemic incident recurrence Pre-Fix vs Post-Fix comparison and weekly INR exposure"
+        >
+          <defs>
+            <linearGradient id="opsRecPreGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#D97706" />
+              <stop offset="100%" stopColor="#F59E0B" />
+            </linearGradient>
+            <linearGradient id="opsRecPostGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#059669" />
+              <stop offset="100%" stopColor="#10B981" />
+            </linearGradient>
+            <linearGradient id="opsRecRegressGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#E11D48" />
+              <stop offset="100%" stopColor="#F43F5E" />
+            </linearGradient>
+            <linearGradient id="opsRecExposureGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#0891B2" />
+              <stop offset="100%" stopColor="#22D3EE" />
+            </linearGradient>
+          </defs>
+
+          {/* Column Headers */}
+          <text
+            x={8}
+            y={15}
+            fill="#64748B"
+            fontSize="9"
+            fontFamily="JetBrains Mono, monospace"
+            fontWeight="600"
+          >
+            ROOT-CAUSE CLUSTER
+          </text>
+          <text
+            x={exposureX + exposureW}
+            y={15}
+            textAnchor="end"
+            fill="#64748B"
+            fontSize="9"
+            fontFamily="JetBrains Mono, monospace"
+            fontWeight="600"
+          >
+            WEEKLY EXPOSURE
+          </text>
+
+          {/* Vertical Gridlines + Scale Ticks */}
+          {ticks.map((t) => {
+            const x = chartX + t * barAxisW;
+            const pctVal = Math.round(t * scaleMax);
+            return (
+              <g key={t}>
+                <line
+                  x1={x}
+                  y1={headerH - 4}
+                  x2={x}
+                  y2={viewH - footerPad + 2}
+                  stroke={t === 0 ? "rgba(148,163,184,0.32)" : "rgba(51,65,85,0.55)"}
+                  strokeDasharray={t === 0 ? undefined : "3 3"}
+                  strokeWidth="1"
+                />
+                <text
+                  x={x}
+                  y={15}
+                  textAnchor={t === 0 ? "start" : t === 1 ? "end" : "middle"}
+                  fill="#64748B"
+                  fontSize="9"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {pctVal}%
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Cluster Rows */}
+          {clusters.map((cluster, idx) => {
+            const y0 = headerH + idx * rowH;
+            const prePct = Math.max(0, cluster.preMitigationRecurrencePct);
+            const postPct = cluster.postMitigationRecurrencePct;
+            const preBarW = Math.min(
+              barAxisW,
+              Math.max(prePct > 0 ? 6 : 2, (prePct / scaleMax) * barAxisW)
+            );
+            const postBarW =
+              postPct !== null
+                ? Math.min(
+                    barAxisW,
+                    Math.max(postPct > 0 ? 6 : 8, (postPct / scaleMax) * barAxisW)
+                  )
+                : 0;
+            const exposure = cluster.recommendation.estimatedWeeklySavingsInr || 0;
+            const exposureFillW = Math.max(
+              10,
+              (exposure / maxExposure) * exposureW
+            );
+            const isVerified = cluster.status === "VERIFIED_RESOLVED";
+            const isImproved =
+              postPct !== null && postPct <= prePct;
+            const sevFill =
+              cluster.severity === "P0"
+                ? "#F43F5E"
+                : cluster.severity === "P1"
+                  ? "#F59E0B"
+                  : "#94A3B8";
+            const inspectQuery = cluster.evidenceRefs[0] ?? cluster.signature;
+
+            return (
+              <g
+                key={cluster.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => onInspectEvidence(inspectQuery)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onInspectEvidence(inspectQuery);
+                  }
+                }}
+                className="cursor-pointer group"
+              >
+                <title>{`Click to inspect evidence for ${cluster.title} (${inspectQuery})`}</title>
+
+                {/* Row separator & hover plate */}
+                <rect
+                  x={2}
+                  y={y0 + 2}
+                  width={viewW - 4}
+                  height={rowH - 4}
+                  rx={6}
+                  fill="rgba(16, 24, 32, 0.35)"
+                  stroke="rgba(30, 41, 59, 0.65)"
+                  strokeWidth="1"
+                  className="transition group-hover:fill-[rgba(16,185,129,0.08)] group-hover:stroke-[rgba(16,185,129,0.35)]"
+                />
+
+                {/* Severity dot + Cluster Title + Ticket count */}
+                <circle cx={14} cy={y0 + 20} r={3.5} fill={sevFill} />
+                <text
+                  x={24}
+                  y={y0 + 23}
+                  fill="#F1F5F9"
+                  fontSize="10.5"
+                  fontWeight="600"
+                  fontFamily="Inter, system-ui, sans-serif"
+                >
+                  {truncateLabel(cluster.title, 24)}
+                </text>
+                <text
+                  x={24}
+                  y={y0 + 38}
+                  fill="#64748B"
+                  fontSize="9"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {cluster.severity} · {cluster.totalTicketCount} tkts ·{" "}
+                  {cluster.status.replace(/_/g, " ")}
+                </text>
+
+                {/* Divider between label and chart */}
+                <line
+                  x1={labelEndX + 4}
+                  y1={y0 + 10}
+                  x2={labelEndX + 4}
+                  y2={y0 + rowH - 10}
+                  stroke="rgba(30,41,59,0.75)"
+                  strokeWidth="1"
+                />
+
+                {/* Pre-Fix Recurrence Bar (Amber) */}
+                <rect
+                  x={chartX}
+                  y={y0 + 11}
+                  width={barAxisW}
+                  height={11}
+                  rx={3}
+                  fill="rgba(15,23,42,0.7)"
+                />
+                <rect
+                  x={chartX}
+                  y={y0 + 11}
+                  width={preBarW}
+                  height={11}
+                  rx={3}
+                  fill="url(#opsRecPreGrad)"
+                />
+                <text
+                  x={chartX + preBarW + 6}
+                  y={y0 + 20}
+                  fill="#FBBF24"
+                  fontSize="9.5"
+                  fontWeight="600"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {prePct.toFixed(1)}% pre
+                </text>
+
+                {/* Post-Fix Recurrence Bar (Emerald / Verified / Pending Track) */}
+                {postPct !== null ? (
+                  <>
+                    <rect
+                      x={chartX}
+                      y={y0 + 28}
+                      width={barAxisW}
+                      height={11}
+                      rx={3}
+                      fill="rgba(15,23,42,0.7)"
+                    />
+                    <rect
+                      x={chartX}
+                      y={y0 + 28}
+                      width={postBarW}
+                      height={11}
+                      rx={3}
+                      fill={
+                        isImproved
+                          ? "url(#opsRecPostGrad)"
+                          : "url(#opsRecRegressGrad)"
+                      }
+                    />
+                    <text
+                      x={chartX + postBarW + 6}
+                      y={y0 + 37}
+                      fill={isImproved ? "#34D399" : "#FB7185"}
+                      fontSize="9.5"
+                      fontWeight="600"
+                      fontFamily="JetBrains Mono, monospace"
+                    >
+                      {postPct.toFixed(1)}% post
+                      {isVerified ? " ✓" : ""}
+                    </text>
+                  </>
+                ) : (
+                  <>
+                    <rect
+                      x={chartX}
+                      y={y0 + 28}
+                      width={Math.min(barAxisW, Math.max(42, preBarW))}
+                      height={11}
+                      rx={3}
+                      fill="rgba(15,23,42,0.45)"
+                      stroke="rgba(148,163,184,0.32)"
+                      strokeDasharray="3 3"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={chartX + Math.min(barAxisW, Math.max(42, preBarW)) + 6}
+                      y={y0 + 37}
+                      fill="#94A3B8"
+                      fontSize="9"
+                      fontFamily="JetBrains Mono, monospace"
+                    >
+                      pending · 0%
+                    </text>
+                  </>
+                )}
+
+                {/* Right Column: Weekly Exposure Amount & Mini Bar */}
+                <text
+                  x={exposureX + exposureW}
+                  y={y0 + 22}
+                  textAnchor="end"
+                  fill={isVerified ? "#34D399" : "#67E8F9"}
+                  fontSize="11"
+                  fontWeight="700"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {formatInrCompact(exposure)}/wk
+                </text>
+                <rect
+                  x={exposureX}
+                  y={y0 + 30}
+                  width={exposureW}
+                  height={7}
+                  rx={3.5}
+                  fill="rgba(30,41,59,0.85)"
+                />
+                <rect
+                  x={exposureX}
+                  y={y0 + 30}
+                  width={exposureFillW}
+                  height={7}
+                  rx={3.5}
+                  fill={
+                    isVerified
+                      ? "url(#opsRecPostGrad)"
+                      : "url(#opsRecExposureGrad)"
+                  }
+                />
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-slate-400">
+        <span className="inline-flex items-center gap-1.5">
+          <Activity className="h-3 w-3 text-emerald-400" />
+          Preventable Weekly Exposure:{" "}
+          <strong className="text-cyan-300">
+            ₹{totalExposure.toLocaleString("en-IN")}/wk
+          </strong>
+          <span className="text-slate-600">·</span>
+          Verified:{" "}
+          <strong className="text-emerald-400">
+            {verifiedClusters.length}/{clusters.length}
+          </strong>
+        </span>
+        <span className="text-slate-500">
+          Click any cluster bar to open Evidence Inspector
+        </span>
+      </div>
+    </div>
+  );
 }
 
 export function PreventionCenterView({
@@ -551,7 +969,7 @@ export function PreventionCenterView({
   const activeMode = data?.deploymentMode ?? "human_approved";
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 pb-24 sm:p-6">
+    <div className="mx-auto max-w-7xl space-y-5 p-4 pb-24 sm:p-6 sm:pb-24">
       {/* Header Strip */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -848,6 +1266,13 @@ export function PreventionCenterView({
             </div>
           </div>
 
+          {data.clusters.length > 0 && (
+            <SystemicRecurrenceChart
+              clusters={data.clusters}
+              onInspectEvidence={openEvidenceInspector}
+            />
+          )}
+
           {data.clusters.length === 0 ? (
             <div className="tactical-card rounded-xl p-8 text-center text-xs text-slate-400">
               No shared root-cause clusters recorded in this organisation yet. Click{" "}
@@ -864,9 +1289,19 @@ export function PreventionCenterView({
                         <span className="rounded border border-slate-700 bg-[#070C10] px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-400">
                           {cluster.severity}
                         </span>
-                        <span className="rounded border border-slate-800 bg-[#070C10] px-2 py-0.5 font-mono text-[10px] text-slate-300">
-                          {cluster.signature}
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openEvidenceInspector(
+                              cluster.evidenceRefs[0] ?? cluster.signature
+                            )
+                          }
+                          title={`Inspect root-cause evidence for ${cluster.signature}`}
+                          className="inline-flex items-center gap-1 rounded border border-slate-700/90 bg-[#070C10] px-2 py-0.5 font-mono text-[10px] text-slate-300 transition hover:border-emerald-500/45 hover:bg-emerald-500/10 hover:text-emerald-200"
+                        >
+                          <FileSearch className="h-2.5 w-2.5 text-emerald-400/80" />
+                          <span>{cluster.signature}</span>
+                        </button>
                         <span
                           className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${statusPillClasses(
                             cluster.status
@@ -932,17 +1367,45 @@ export function PreventionCenterView({
                         </strong>
                       </span>
                       {cluster.recommendation.sopCitations.map((cit) => (
-                        <span
+                        <button
                           key={cit}
-                          className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300"
+                          type="button"
+                          onClick={() => openEvidenceInspector(cit)}
+                          title={`Inspect SOP provenance for ${cit} in Evidence Inspector`}
+                          className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-200"
                         >
-                          {cit}
-                        </span>
+                          <BookMarked className="h-2.5 w-2.5 shrink-0 opacity-80" />
+                          <span>{cit}</span>
+                        </button>
+                      ))}
+                      {cluster.evidenceRefs.map((evRef) => (
+                        <button
+                          key={evRef}
+                          type="button"
+                          onClick={() => openEvidenceInspector(evRef)}
+                          title={`Inspect root-cause evidence ${evRef} in Evidence Inspector`}
+                          className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-cyan-300 transition hover:border-cyan-400 hover:bg-cyan-500/20 hover:text-cyan-200"
+                        >
+                          <Eye className="h-2.5 w-2.5 shrink-0 opacity-80" />
+                          <span>{evRef}</span>
+                        </button>
                       ))}
                     </div>
                     {cluster.recommendation.verificationNote && (
-                      <div className="rounded border border-slate-800 bg-[#0B1116] px-2.5 py-1.5 font-mono text-[10px] text-slate-300">
-                        Verification Log: {cluster.recommendation.verificationNote}
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800 bg-[#0B1116] px-2.5 py-1.5 font-mono text-[10px] text-slate-300">
+                        <span>Verification Log: {cluster.recommendation.verificationNote}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openEvidenceInspector(
+                              cluster.evidenceRefs[0] ?? cluster.signature
+                            )
+                          }
+                          className="inline-flex shrink-0 items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+                        >
+                          <FileSearch className="h-2.5 w-2.5" />
+                          Inspect Proof
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1045,12 +1508,15 @@ export function PreventionCenterView({
                     <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-800/80 pt-2.5 font-mono text-[10px] text-slate-500">
                       <span>Linked IDs:</span>
                       {cluster.linkedTicketIds.map((tid) => (
-                        <span
+                        <button
                           key={tid}
-                          className="rounded border border-slate-800 bg-[#070C10] px-1.5 py-0.5 text-slate-300"
+                          type="button"
+                          onClick={() => openEvidenceInspector(tid)}
+                          title={`Inspect evidence linked to ${tid}`}
+                          className="rounded border border-slate-800 bg-[#070C10] px-1.5 py-0.5 text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
                         >
                           {tid}
-                        </span>
+                        </button>
                       ))}
                     </div>
                   )}
@@ -1102,7 +1568,15 @@ export function PreventionCenterView({
                       className="rounded-lg border border-emerald-500/25 bg-[#070C10] p-3 space-y-1"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
-                        <span className="font-bold text-emerald-300">{m.citationTag}</span>
+                        <button
+                          type="button"
+                          onClick={() => openEvidenceInspector(m.citationTag)}
+                          title={`Inspect provenance for ${m.citationTag}`}
+                          className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-bold text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-200"
+                        >
+                          <FileSearch className="h-2.5 w-2.5" />
+                          <span>{m.citationTag}</span>
+                        </button>
                         <span className="text-slate-400">
                           score {(m.score * 100).toFixed(0)}%
                           {m.mandatoryGuardrail ? " · MANDATORY GUARDRAIL" : ""}
@@ -1122,9 +1596,17 @@ export function PreventionCenterView({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
-                          {doc.code} · v{doc.version}
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openEvidenceInspector(doc.code)}
+                          title={`Inspect provenance for ${doc.code} in Evidence Inspector`}
+                          className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-200"
+                        >
+                          <BookMarked className="h-2.5 w-2.5" />
+                          <span>
+                            {doc.code} · v{doc.version}
+                          </span>
+                        </button>
                         <span className="rounded border border-slate-800 bg-[#070C10] px-2 py-0.5 font-mono text-[10px] uppercase text-slate-400">
                           {doc.category}
                         </span>
@@ -1155,9 +1637,19 @@ export function PreventionCenterView({
                         className="rounded-lg border border-slate-800/80 bg-[#070C10] p-2.5 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] font-semibold text-cyan-300">
-                            §{sec.sectionId} · {sec.heading}
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openEvidenceInspector(`${doc.code} §${sec.sectionId}`)
+                            }
+                            title={`Inspect provenance for ${doc.code} §${sec.sectionId}`}
+                            className="inline-flex items-center gap-1 rounded px-1 py-0.5 font-mono text-[10px] font-semibold text-cyan-300 transition hover:bg-cyan-500/15 hover:text-cyan-200"
+                          >
+                            <FileSearch className="h-2.5 w-2.5 shrink-0 opacity-80" />
+                            <span>
+                              §{sec.sectionId} · {sec.heading}
+                            </span>
+                          </button>
                           {sec.mandatoryGuardrail && (
                             <span className="font-mono text-[9px] uppercase text-amber-400">
                               Strict Guardrail
@@ -1396,10 +1888,18 @@ export function PreventionCenterView({
                   <div className="font-mono text-[10px] uppercase text-slate-500">
                     Root-Cause Signature
                   </div>
-                  <div className="mt-1 font-mono text-xs font-bold text-cyan-300">
-                    {mlResult.classification.signature}
-                  </div>
-                  <div className="font-mono text-[10px] text-slate-400">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openEvidenceInspector(mlResult.classification.signature)
+                    }
+                    title={`Inspect root-cause evidence for ${mlResult.classification.signature}`}
+                    className="mt-1 inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-xs font-bold text-cyan-300 transition hover:border-cyan-400 hover:bg-cyan-500/20 hover:text-cyan-200"
+                  >
+                    <Eye className="h-3 w-3 shrink-0" />
+                    <span>{mlResult.classification.signature}</span>
+                  </button>
+                  <div className="mt-1 font-mono text-[10px] text-slate-400">
                     Basis: {mlResult.classification.evidenceBasis}
                   </div>
                 </div>
@@ -1440,8 +1940,19 @@ export function PreventionCenterView({
                     {mlResult.dualDraft.piiRedactedCount} PII ·{" "}
                     {mlResult.dualDraft.sopCitations.length} SOP(s)
                   </div>
-                  <div className="truncate font-mono text-[10px] text-emerald-400">
-                    {mlResult.dualDraft.sopCitations.map((c) => c.citationTag).join(" ")}
+                  <div className="mt-1 flex flex-wrap gap-1 font-mono text-[10px]">
+                    {mlResult.dualDraft.sopCitations.map((c) => (
+                      <button
+                        key={c.citationTag}
+                        type="button"
+                        onClick={() => openEvidenceInspector(c.citationTag)}
+                        title={`Inspect provenance for ${c.citationTag}`}
+                        className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-200"
+                      >
+                        <BookMarked className="h-2.5 w-2.5 shrink-0" />
+                        <span>{c.citationTag}</span>
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>

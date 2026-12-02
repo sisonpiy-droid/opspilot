@@ -62,6 +62,7 @@ export async function listEvidenceForPrincipal(
     const q = filters.query.trim().toLowerCase();
     filtered = filtered.filter(
       (e) =>
+        e.id.toLowerCase().includes(q) ||
         e.claim.toLowerCase().includes(q) ||
         e.excerpt.toLowerCase().includes(q) ||
         e.documentRef.toLowerCase().includes(q)

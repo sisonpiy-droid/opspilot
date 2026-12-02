@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { Activity, Clock, ShieldCheck, Zap } from "lucide-react";
 import type { AuditLogEntry, EvalReport, QueueTicket } from "@/lib/agent/types.ts";
-import { animateCounter, gsap, prefersReducedMotion } from "@/lib/gsap.ts";
+import { gsap, prefersReducedMotion } from "@/lib/gsap.ts";
 
 interface OpsAnalyticsChartsProps {
   tickets: QueueTicket[];
@@ -45,9 +45,6 @@ export function OpsAnalyticsCharts({
   variant = "inbox",
 }: OpsAnalyticsChartsProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const slaCounterRef = useRef<HTMLSpanElement>(null);
-  const catchCounterRef = useRef<HTMLSpanElement>(null);
-  const latencyCounterRef = useRef<HTMLSpanElement>(null);
 
   const telemetry = useMemo(() => {
     const triaged = tickets.filter((t) => t.session !== null);
@@ -297,92 +294,27 @@ export function OpsAnalyticsCharts({
     return { coords, linePath, areaPath, ceilingY };
   }, [telemetry.sparklinePoints, slaCeilingMs]);
 
-  // GSAP Animations: KPI counter roll-ups, SVG donut sweep, horizontal bar fills, card entrance
-  const animSignature = `${telemetry.triagedCount}-${telemetry.totalOutcomes}-${telemetry.totalLiveCatches}-${telemetry.meanMs.toFixed(1)}`;
-
+  // Subtle non-opacity settle on mount — KPI counters & all 4 charts render immediately at 100% opacity
   useEffect(() => {
     const el = rootRef.current;
-    if (!el) return;
+    if (!el || prefersReducedMotion()) return;
 
     const ctx = gsap.context(() => {
-      // KPI Counters
-      animateCounter(slaCounterRef.current, telemetry.slaCompliancePct, {
-        duration: 0.75,
-        decimals: 1,
-        suffix: "%",
-      });
-      animateCounter(catchCounterRef.current, telemetry.guardrailCatchRate, {
-        duration: 0.85,
-        decimals: 0,
-        suffix: "%",
-        delay: 0.06,
-      });
-      animateCounter(latencyCounterRef.current, telemetry.meanMs, {
-        duration: 0.85,
-        decimals: 1,
-        suffix: "ms",
-        delay: 0.12,
-      });
-
-      if (prefersReducedMotion()) return;
-
-      // Staggered card entrance
-      gsap.from(".ops-chart-card", {
-        y: 10,
-        opacity: 0,
-        duration: 0.42,
-        stagger: 0.07,
-        ease: "power2.out",
-        clearProps: "transform,opacity",
-      });
-
-      // Donut strokeDashoffset sweep
-      el.querySelectorAll<SVGCircleElement>(".ops-donut-arc").forEach((circle, idx) => {
-        const startOffset = Number(circle.dataset.startOffset ?? "0");
-        const targetOffset = Number(circle.dataset.targetOffset ?? "0");
-        gsap.fromTo(
-          circle,
-          { strokeDashoffset: startOffset },
-          {
-            strokeDashoffset: targetOffset,
-            duration: 0.78,
-            delay: 0.08 + idx * 0.06,
-            ease: "power2.out",
-          }
-        );
-      });
-
-      // Guardrail horizontal bars fill
-      gsap.from(".ops-guardrail-bar", {
-        scaleX: 0,
-        transformOrigin: "left center",
-        duration: 0.65,
-        stagger: 0.06,
-        delay: 0.1,
-        ease: "power2.out",
-        clearProps: "transform",
-      });
-
-      // Sparkline path draw
-      const sparkPath = el.querySelector<SVGPathElement>(".ops-spark-line");
-      if (sparkPath) {
-        const len = sparkPath.getTotalLength();
-        gsap.fromTo(
-          sparkPath,
-          { strokeDasharray: len, strokeDashoffset: len },
-          {
-            strokeDashoffset: 0,
-            duration: 0.85,
-            delay: 0.14,
-            ease: "power2.out",
-            clearProps: "strokeDasharray,strokeDashoffset",
-          }
-        );
-      }
+      gsap.fromTo(
+        ".ops-chart-card",
+        { y: 4 },
+        {
+          y: 0,
+          duration: 0.24,
+          stagger: 0.03,
+          ease: "power2.out",
+          clearProps: "transform",
+        }
+      );
     }, rootRef);
 
     return () => ctx.revert();
-  }, [animSignature, telemetry.slaCompliancePct, telemetry.guardrailCatchRate, telemetry.meanMs]);
+  }, []);
 
   return (
     <div ref={rootRef} className="space-y-3">
@@ -394,10 +326,7 @@ export function OpsAnalyticsCharts({
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
           </div>
           <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span
-              ref={slaCounterRef}
-              className="font-display text-lg font-bold tabular-nums text-emerald-400 sm:text-xl"
-            >
+            <span className="font-display text-lg font-bold tabular-nums text-emerald-400 sm:text-xl">
               {telemetry.slaCompliancePct.toFixed(1)}%
             </span>
             <span className="font-mono text-[10px] text-slate-500">
@@ -412,10 +341,7 @@ export function OpsAnalyticsCharts({
             <ShieldCheck className="h-3 w-3 text-emerald-400" />
           </div>
           <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span
-              ref={catchCounterRef}
-              className="font-display text-lg font-bold tabular-nums text-slate-100 sm:text-xl"
-            >
+            <span className="font-display text-lg font-bold tabular-nums text-slate-100 sm:text-xl">
               {telemetry.guardrailCatchRate}%
             </span>
             <span className="font-mono text-[10px] text-emerald-400/90">
@@ -432,10 +358,7 @@ export function OpsAnalyticsCharts({
             <Clock className="h-3 w-3 text-cyan-400" />
           </div>
           <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span
-              ref={latencyCounterRef}
-              className="font-display text-lg font-bold tabular-nums text-cyan-400 sm:text-xl"
-            >
+            <span className="font-display text-lg font-bold tabular-nums text-cyan-400 sm:text-xl">
               {telemetry.meanMs.toFixed(1)}ms
             </span>
             <span className="font-mono text-[10px] text-slate-500">
@@ -499,7 +422,7 @@ export function OpsAnalyticsCharts({
                 {donutArcs.map((arc) => (
                   <circle
                     key={arc.key}
-                    className="ops-donut-arc"
+                    className="ops-donut-arc transition-[stroke-dashoffset] duration-500 ease-out"
                     cx={donutSize / 2}
                     cy={donutSize / 2}
                     r={radius}
@@ -509,8 +432,6 @@ export function OpsAnalyticsCharts({
                     strokeLinecap="butt"
                     strokeDasharray={`${arc.dashLength} ${circumference}`}
                     strokeDashoffset={arc.finalDashOffset}
-                    data-start-offset={arc.initialDashOffset}
-                    data-target-offset={arc.finalDashOffset}
                   />
                 ))}
               </svg>
@@ -596,7 +517,7 @@ export function OpsAnalyticsCharts({
 
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
                     <div
-                      className="ops-guardrail-bar h-full rounded-full"
+                      className="ops-guardrail-bar h-full rounded-full transition-[width] duration-500 ease-out"
                       style={{
                         width: `${barPct}%`,
                         backgroundColor: layer.color,

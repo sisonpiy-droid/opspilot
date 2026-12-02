@@ -92,6 +92,14 @@ const CLASSIFICATION_LABELS: Record<EvidenceClassification, string> = {
   unknown: 'Unknown',
 };
 
+export function openEvidenceInspector(query: string) {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('ascension:inspect-evidence', { detail: { query } })
+    );
+  }
+}
+
 export function AscensionPlatformDock({
   appName,
   theme,
@@ -104,6 +112,7 @@ export function AscensionPlatformDock({
   onPrincipalChange,
 }: AscensionPlatformDockProps) {
   const [drawer, setDrawer] = useState<DrawerMode>(null);
+  const [dockCollapsed, setDockCollapsed] = useState(false);
   const [opsTab, setOpsTab] = useState<OpsSubTab>('runs');
 
   const [principal, setPrincipal] = useState<RequestPrincipal | null>(null);
@@ -571,6 +580,19 @@ export function AscensionPlatformDock({
     }
   };
 
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      const custom = ev as CustomEvent<{ query?: string }>;
+      const q = custom.detail?.query ?? '';
+      setEvidenceSearch(q);
+      setDockCollapsed(false);
+      setDrawer('evidence');
+      void loadEvidence(q);
+    };
+    window.addEventListener('ascension:inspect-evidence', handler);
+    return () => window.removeEventListener('ascension:inspect-evidence', handler);
+  }, [loadEvidence]);
+
   const pendingApprovals = runs.filter((r) => r.state === 'awaiting_approval').length;
   const inputCls =
     theme.mode === 'light'
@@ -579,7 +601,23 @@ export function AscensionPlatformDock({
 
   return (
     <>
-      {/* Sleek Bottom-Right Floating Autonomous Platform Dock (Zero Above-The-Fold Clutter) */}
+      {/* Sleek Bottom-Right Floating Autonomous Platform Dock (Collapsible, Zero Above-The-Fold Clutter) */}
+      {dockCollapsed ? (
+        <button
+          type="button"
+          onClick={() => setDockCollapsed(false)}
+          className={`fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-semibold shadow-2xl backdrop-blur-md transition hover:scale-[1.02] ${theme.accentBg} ${theme.accentText} ${theme.accentBorder}`}
+          title="Expand Ascension AI Platform Dock"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>AI Dock</span>
+          {pendingApprovals > 0 && (
+            <span className="rounded-full bg-amber-400 px-1.5 font-mono text-[9px] font-bold text-black">
+              {pendingApprovals}
+            </span>
+          )}
+        </button>
+      ) : (
       <div
         className={`fixed bottom-4 right-4 z-40 flex flex-wrap items-center gap-1.5 rounded-2xl border px-2.5 py-2 shadow-2xl backdrop-blur-md ${theme.panelBg} ${theme.borderColor}`}
       >
@@ -663,7 +701,18 @@ export function AscensionPlatformDock({
             {principal ? `${principal.orgSlug} · ${principal.role}` : 'Org'}
           </span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setDockCollapsed(true)}
+          className={`rounded-xl border px-2 py-1.5 text-xs font-mono leading-none transition hover:opacity-80 ${theme.cardBg} ${theme.mutedText} ${theme.borderColor}`}
+          title="Minimize platform dock"
+          aria-label="Minimize platform dock"
+        >
+          −
+        </button>
       </div>
+      )}
 
       {/* Slide-Over Enterprise Platform Drawer */}
       {drawer && (
