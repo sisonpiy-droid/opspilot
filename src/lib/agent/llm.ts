@@ -1,3 +1,9 @@
+import {
+  VERIFIED_GOOGLE_MODELS,
+  callGoogleViaOpenRouter,
+  getOpenRouterApiKey,
+  normalizeGoogleModelId,
+} from "../platform/openrouter";
 import type {
   AgentConfig,
   EngineMode,
@@ -18,15 +24,13 @@ export interface LlmSynthesisResult {
 
 export const DEFAULT_PROVIDER_MODELS: Record<LlmProvider, string> = {
   local: "opspilot-policy-v3",
-  gemini: "gemini-2.5-flash",
-  openai: "gpt-4o-mini",
-  anthropic: "claude-3-5-haiku-latest",
+  gemini: VERIFIED_GOOGLE_MODELS.default,
+  openai: VERIFIED_GOOGLE_MODELS.default,
+  anthropic: VERIFIED_GOOGLE_MODELS.default,
 };
 
 export function resolveDefaultMode(): EngineMode {
-  if (process.env.GEMINI_API_KEY) return "LIVE_LLM_GEMINI";
-  if (process.env.OPENAI_API_KEY) return "LIVE_LLM_OPENAI";
-  if (process.env.ANTHROPIC_API_KEY) return "LIVE_LLM_ANTHROPIC";
+  if (getOpenRouterApiKey()) return "LIVE_LLM_GEMINI";
   return "LOCAL_POLICY_ENGINE";
 }
 
@@ -100,105 +104,66 @@ export async function testModelConnectivity(params: {
     };
   }
 
-  const key =
-    params.apiKey?.trim() ||
-    (params.provider === "gemini"
-      ? process.env.GEMINI_API_KEY
-      : params.provider === "openai"
-        ? process.env.OPENAI_API_KEY
-        : process.env.ANTHROPIC_API_KEY);
+  if (params.provider === "openai" || params.provider === "anthropic") {
+    return {
+      ok: false,
+      provider: params.provider,
+      model,
+      latencyMs: Number((performance.now() - start).toFixed(1)),
+      message: 'POLICY_BLOCKED: Only Google models ("google/...") via OpenRouter are permitted.',
+    };
+  }
 
+  const key = params.apiKey?.trim() || getOpenRouterApiKey();
   if (!key) {
     return {
       ok: false,
       provider: params.provider,
       model,
       latencyMs: Number((performance.now() - start).toFixed(1)),
-      message: `No API key provided or configured in server environment for ${params.provider.toUpperCase()}.`,
+      message: "OPENROUTER_API_KEY is not provided or configured in server environment.",
     };
   }
 
+  let googleModel: string = VERIFIED_GOOGLE_MODELS.default;
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-
-    let res: Response;
-    if (params.provider === "gemini") {
-      res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: 'Return JSON: {"ok":true}' }] }],
-            generationConfig: { maxOutputTokens: 20, temperature: 0 },
-          }),
-        }
-      );
-    } else if (params.provider === "openai") {
-      res = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + key,
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model,
-          max_tokens: 16,
-          temperature: 0,
-          messages: [{ role: "user", content: 'Reply with {"ok":true}' }],
-        }),
-      });
-    } else {
-      res = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": key,
-          "anthropic-version": "2023-06-01",
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model,
-          max_tokens: 16,
-          messages: [{ role: "user", content: 'Reply with {"ok":true}' }],
-        }),
-      });
-    }
-
-    clearTimeout(timeout);
-    const latencyMs = Number((performance.now() - start).toFixed(1));
-
-    if (!res.ok) {
-      const friendly =
-        res.status === 401 || res.status === 403
-          ? "Authentication rejected (check API key permissions)."
-          : res.status === 429
-            ? "Rate limit or quota exceeded on provider account."
-            : res.status === 404
-              ? `Model "${model}" not found on ${params.provider}.`
-              : `Provider returned HTTP ${res.status}.`;
-      return { ok: false, provider: params.provider, model, latencyMs, message: friendly };
-    }
-
-    return {
-      ok: true,
-      provider: params.provider,
-      model,
-      latencyMs,
-      message: `Connected to ${params.provider.toUpperCase()} (${model}) in ${latencyMs}ms.`,
-    };
-  } catch {
+    googleModel = normalizeGoogleModelId(model, "default");
+  } catch (err) {
     return {
       ok: false,
       provider: params.provider,
       model,
       latencyMs: Number((performance.now() - start).toFixed(1)),
-      message: `Unable to reach ${params.provider.toUpperCase()} endpoint (network timeout or connection blocked).`,
+      message: err instanceof Error ? err.message : "Non-Google model blocked by policy.",
     };
   }
+
+  const probe = await callGoogleViaOpenRouter({
+    apiKey: key,
+    model: googleModel,
+    userPrompt: 'Return JSON: {"ok":true}',
+    maxTokens: 24,
+    temperature: 0,
+    timeoutMs: 10000,
+  });
+
+  if (!probe.ok) {
+    return {
+      ok: false,
+      provider: params.provider,
+      model: googleModel,
+      latencyMs: probe.latencyMs,
+      message: probe.error || "OpenRouter Google check failed.",
+    };
+  }
+
+  return {
+    ok: true,
+    provider: params.provider,
+    model: probe.modelUsed,
+    latencyMs: probe.latencyMs,
+    message: `Connected to Google via OpenRouter (${probe.modelUsed}) in ${probe.latencyMs}ms.`,
+  };
 }
 
 export async function maybeRunLiveLlmSynthesis(
@@ -215,29 +180,17 @@ export async function maybeRunLiveLlmSynthesis(
     };
   }
 
-  const byokKey = config.apiKey?.trim();
-  const provider: Exclude<LlmProvider, "local"> | null =
-    config.llmProvider
-      ? config.llmProvider
-      : process.env.GEMINI_API_KEY
-        ? "gemini"
-        : process.env.OPENAI_API_KEY
-          ? "openai"
-          : process.env.ANTHROPIC_API_KEY
-            ? "anthropic"
-            : null;
+  if (config.llmProvider === "openai" || config.llmProvider === "anthropic") {
+    return {
+      mode: "LOCAL_POLICY_ENGINE",
+      modelName: DEFAULT_PROVIDER_MODELS.local,
+      fallbackReason: 'POLICY_BLOCKED: Only Google models ("google/...") via OpenRouter are permitted.',
+      latencyMs: 0,
+    };
+  }
 
-  const apiKey =
-    byokKey ||
-    (provider === "gemini"
-      ? process.env.GEMINI_API_KEY
-      : provider === "openai"
-        ? process.env.OPENAI_API_KEY
-        : provider === "anthropic"
-          ? process.env.ANTHROPIC_API_KEY
-          : undefined);
-
-  if (!provider || !apiKey) {
+  const apiKey = config.apiKey?.trim() || getOpenRouterApiKey();
+  if (!apiKey) {
     return {
       mode: "LOCAL_POLICY_ENGINE",
       modelName: DEFAULT_PROVIDER_MODELS.local,
@@ -245,176 +198,50 @@ export async function maybeRunLiveLlmSynthesis(
     };
   }
 
-  const model = config.model?.trim() || DEFAULT_PROVIDER_MODELS[provider];
-  const start = performance.now();
-  const prompt = buildPrompt(input, entities, toolCalls, config);
-
+  let model: string = VERIFIED_GOOGLE_MODELS.default;
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
-
-    if (provider === "gemini") {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.2,
-              responseMimeType: "application/json",
-            },
-          }),
-        }
-      );
-      clearTimeout(timeout);
-
-      if (!res.ok) {
-        return {
-          mode: "LOCAL_POLICY_ENGINE",
-          modelName: DEFAULT_PROVIDER_MODELS.local,
-          fallbackReason: `Gemini (${model}) returned HTTP ${res.status}; fell back to Local Policy Engine.`,
-          latencyMs: Number((performance.now() - start).toFixed(1)),
-        };
-      }
-
-      const data = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-      const parsed = parseJsonResponse(text);
-      if (!parsed) {
-        return {
-          mode: "LOCAL_POLICY_ENGINE",
-          modelName: DEFAULT_PROVIDER_MODELS.local,
-          fallbackReason: "Gemini returned non-JSON synthesis; fell back to Local Policy Engine.",
-          latencyMs: Number((performance.now() - start).toFixed(1)),
-        };
-      }
-
-      return {
-        mode: "LIVE_LLM_GEMINI",
-        modelName: model,
-        rootCause: parsed.rootCause,
-        customerReplyDraft: parsed.customerReplyDraft,
-        latencyMs: Number((performance.now() - start).toFixed(1)),
-      };
-    }
-
-    if (provider === "anthropic") {
-      const res = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": apiKey,
-          "anthropic-version": "2023-06-01",
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model,
-          max_tokens: 450,
-          temperature: 0.2,
-          system:
-            "You are OpsPilot incident triage agent. Output valid JSON only with keys rootCause and customerReplyDraft.",
-          messages: [{ role: "user", content: prompt }],
-        }),
-      });
-      clearTimeout(timeout);
-
-      if (!res.ok) {
-        return {
-          mode: "LOCAL_POLICY_ENGINE",
-          modelName: DEFAULT_PROVIDER_MODELS.local,
-          fallbackReason: `Anthropic (${model}) returned HTTP ${res.status}; fell back to Local Policy Engine.`,
-          latencyMs: Number((performance.now() - start).toFixed(1)),
-        };
-      }
-
-      const data = (await res.json()) as {
-        content?: Array<{ type?: string; text?: string }>;
-      };
-      const text = data.content?.find((c) => c.type === "text")?.text ?? "";
-      const parsed = parseJsonResponse(text);
-      if (!parsed) {
-        return {
-          mode: "LOCAL_POLICY_ENGINE",
-          modelName: DEFAULT_PROVIDER_MODELS.local,
-          fallbackReason: "Anthropic returned non-JSON synthesis; fell back to Local Policy Engine.",
-          latencyMs: Number((performance.now() - start).toFixed(1)),
-        };
-      }
-
-      return {
-        mode: "LIVE_LLM_ANTHROPIC",
-        modelName: model,
-        rootCause: parsed.rootCause,
-        customerReplyDraft: parsed.customerReplyDraft,
-        latencyMs: Number((performance.now() - start).toFixed(1)),
-      };
-    }
-
-    // OpenAI path
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + apiKey,
-      },
-      signal: controller.signal,
-      body: JSON.stringify({
-        model,
-        temperature: 0.2,
-        response_format: { type: "json_object" },
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are OpsPilot incident triage agent. Output JSON only with rootCause and customerReplyDraft.",
-          },
-          { role: "user", content: prompt },
-        ],
-      }),
-    });
-    clearTimeout(timeout);
-
-    if (!res.ok) {
-      return {
-        mode: "LOCAL_POLICY_ENGINE",
-        modelName: DEFAULT_PROVIDER_MODELS.local,
-        fallbackReason: `OpenAI (${model}) returned HTTP ${res.status}; fell back to Local Policy Engine.`,
-        latencyMs: Number((performance.now() - start).toFixed(1)),
-      };
-    }
-
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const text = data.choices?.[0]?.message?.content ?? "";
-    const parsed = parseJsonResponse(text);
-    if (!parsed) {
-      return {
-        mode: "LOCAL_POLICY_ENGINE",
-        modelName: DEFAULT_PROVIDER_MODELS.local,
-        fallbackReason: "OpenAI returned non-JSON synthesis; fell back to Local Policy Engine.",
-        latencyMs: Number((performance.now() - start).toFixed(1)),
-      };
-    }
-
-    return {
-      mode: "LIVE_LLM_OPENAI",
-      modelName: model,
-      rootCause: parsed.rootCause,
-      customerReplyDraft: parsed.customerReplyDraft,
-      latencyMs: Number((performance.now() - start).toFixed(1)),
-    };
+    model = normalizeGoogleModelId(config.model, "default");
   } catch {
+    model = VERIFIED_GOOGLE_MODELS.default;
+  }
+
+  const prompt = buildPrompt(input, entities, toolCalls, config);
+  const call = await callGoogleViaOpenRouter({
+    apiKey,
+    model,
+    systemPrompt:
+      "You are OpsPilot incident triage agent. Output valid JSON only with keys rootCause and customerReplyDraft.",
+    userPrompt: prompt,
+    temperature: 0.2,
+    maxTokens: 600,
+    jsonMode: true,
+    timeoutMs: 12000,
+  });
+
+  if (!call.ok || !call.text) {
     return {
       mode: "LOCAL_POLICY_ENGINE",
       modelName: DEFAULT_PROVIDER_MODELS.local,
-      fallbackReason: `Upstream provider unreachable; fell back to Local Policy Engine.`,
-      latencyMs: Number((performance.now() - start).toFixed(1)),
+      fallbackReason: call.error || "OpenRouter Google unavailable; fell back to Local Policy Engine.",
+      latencyMs: call.latencyMs,
     };
   }
+
+  const parsed = parseJsonResponse(call.text);
+  if (!parsed) {
+    return {
+      mode: "LOCAL_POLICY_ENGINE",
+      modelName: DEFAULT_PROVIDER_MODELS.local,
+      fallbackReason: "OpenRouter Google returned non-JSON synthesis; fell back to Local Policy Engine.",
+      latencyMs: call.latencyMs,
+    };
+  }
+
+  return {
+    mode: "LIVE_LLM_GEMINI",
+    modelName: `openrouter:${call.modelUsed}`,
+    rootCause: parsed.rootCause,
+    customerReplyDraft: parsed.customerReplyDraft,
+    latencyMs: call.latencyMs,
+  };
 }

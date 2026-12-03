@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   FlaskConical,
   Lock,
   Plus,
   RotateCcw,
+  Save,
   Shield,
   ShieldAlert,
   Sliders,
@@ -19,6 +20,19 @@ import {
   redactPii,
 } from "@/lib/agent/guardrails.ts";
 import type {
+  IndustryPolicyStarterTemplate,
+  OrgPolicyDocument,
+  PermittedNonFinancialAction,
+} from "@/lib/agent/policyEngine";
+
+const ALL_PERMITTED_NON_FINANCIAL_ACTIONS: readonly PermittedNonFinancialAction[] = [
+  "add_internal_note",
+  "apply_tags",
+  "update_status",
+  "assign_incident",
+  "link_root_cause_cluster",
+] as const;
+import type {
   CustomInjectionPattern,
   CustomPiiRule,
   EnterprisePolicyConfig,
@@ -30,6 +44,83 @@ interface PolicyEngineViewProps {
 }
 
 export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewProps) {
+  // Server-persisted Org Policy Engine state (/api/policies)
+  const [orgPolicy, setOrgPolicy] = useState<OrgPolicyDocument | null>(null);
+  const [starterTemplates, setStarterTemplates] = useState<IndustryPolicyStarterTemplate[]>([]);
+  const [orgSaving, setOrgSaving] = useState(false);
+  const [orgBanner, setOrgBanner] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+
+  const loadOrgPolicy = useCallback(async () => {
+    try {
+      const res = await fetch("/api/policies", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        policy?: OrgPolicyDocument;
+        templates?: IndustryPolicyStarterTemplate[];
+      };
+      if (json.policy) setOrgPolicy(json.policy);
+      if (json.templates) setStarterTemplates(json.templates);
+    } catch {
+      // Non-blocking
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadOrgPolicy();
+  }, [loadOrgPolicy]);
+
+  const handlePersistOrgPolicy = async (patch: Partial<OrgPolicyDocument>, note: string) => {
+    setOrgSaving(true);
+    setOrgBanner(null);
+    try {
+      const res = await fetch("/api/policies", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ policy: patch, note }),
+      });
+      const json = (await res.json()) as { policy?: OrgPolicyDocument; error?: string };
+      if (!res.ok || !json.policy) throw new Error(json.error || `HTTP ${res.status}`);
+      setOrgPolicy(json.policy);
+      setOrgBanner({
+        tone: "ok",
+        text: `Persisted organisation policy v${json.policy.policyVersion} in domain_records.`,
+      });
+    } catch (err) {
+      setOrgBanner({
+        tone: "err",
+        text: err instanceof Error ? err.message : "Policy save failed (Partner/Admin sign-in required).",
+      });
+    } finally {
+      setOrgSaving(false);
+    }
+  };
+
+  const handleAdoptStarterTemplate = async (templateId: string) => {
+    setOrgSaving(true);
+    setOrgBanner(null);
+    try {
+      const res = await fetch("/api/policies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "apply_template", templateId }),
+      });
+      const json = (await res.json()) as { policy?: OrgPolicyDocument; error?: string };
+      if (!res.ok || !json.policy) throw new Error(json.error || `HTTP ${res.status}`);
+      setOrgPolicy(json.policy);
+      setOrgBanner({
+        tone: "ok",
+        text: `Explicitly adopted starter template (${templateId}) as org policy v${json.policy.policyVersion}.`,
+      });
+    } catch (err) {
+      setOrgBanner({
+        tone: "err",
+        text: err instanceof Error ? err.message : "Failed to apply starter template.",
+      });
+    } finally {
+      setOrgSaving(false);
+    }
+  };
+
   // New Injection Pattern state
   const [injLabel, setInjLabel] = useState("");
   const [injPattern, setInjPattern] = useState("");
@@ -214,6 +305,194 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
           Reset Defaults
         </button>
       </div>
+
+      {/* Section 0: Server-Persisted Organisation Policy Engine (/api/policies · domain_records) */}
+      {orgPolicy && (
+        <section className="tactical-card space-y-4 rounded-lg p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Shield className="h-4 w-4 text-emerald-400" />
+                <h2 className="font-display text-sm font-bold text-slate-100">
+                  Per-Tenant Organisation Policy (v{orgPolicy.policyVersion} · Persisted in domain_records)
+                </h2>
+                <span className="rounded border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-rose-300">
+                  NO REAL PAYMENT EXECUTION · ANALYSIS &amp; FLAGGING ONLY
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-slate-400">
+                Status:{" "}
+                <strong className="text-slate-200">
+                  {orgPolicy.configuredByCustomer
+                    ? `Customised by ${orgPolicy.updatedBy}`
+                    : "Neutral Safe Default (Shadow Mode) — Not Yet Customised"}
+                </strong>
+                {orgPolicy.appliedTemplateId ? ` · Adopted template: ${orgPolicy.appliedTemplateId}` : ""}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={orgSaving}
+              onClick={() =>
+                void handlePersistOrgPolicy(
+                  {
+                    slaTargets: orgPolicy.slaTargets,
+                    permittedAutomatedNonFinancialActions:
+                      orgPolicy.permittedAutomatedNonFinancialActions,
+                    refundApprovalBoundaries: {
+                      ...orgPolicy.refundApprovalBoundaries,
+                      flagThresholdInr: policy.autoRefundLimitInr,
+                      flagThresholdUsd: policy.autoRefundLimitUsd,
+                      velocityLimit30d: policy.velocityLimit30d,
+                      blastRadiusCap: policy.blastRadiusCap,
+                    },
+                    customInjectionPatterns: policy.customInjectionPatterns,
+                    privacyPiiRules: {
+                      ...orgPolicy.privacyPiiRules,
+                      customPiiRules: policy.customPiiRules,
+                    },
+                  },
+                  "Saved org policy thresholds, SLA targets, and non-financial action permissions"
+                )
+              }
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#10B981] px-3.5 py-1.5 text-xs font-semibold text-[#05080B] hover:bg-emerald-400 disabled:opacity-40"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {orgSaving ? "Persisting..." : "Save Org Policy"}
+            </button>
+          </div>
+
+          {orgBanner && (
+            <div
+              className={`rounded-md border px-3 py-2 font-mono text-xs ${
+                orgBanner.tone === "ok"
+                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                  : "border-rose-500/35 bg-rose-500/10 text-rose-300"
+              }`}
+            >
+              {orgBanner.text}
+            </div>
+          )}
+
+          {/* SLA Targets & Permitted Automated Non-Financial Actions */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="rounded-md border border-slate-800/90 bg-[#070C10] p-3.5 space-y-2">
+              <div className="font-mono text-[10px] font-semibold uppercase text-slate-400">
+                SLA Response Targets (Minutes)
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {(["P0", "P1", "P2", "P3"] as const).map((sev) => (
+                  <div key={sev}>
+                    <label className="block font-mono text-[10px] text-slate-500">{sev}</label>
+                    <input
+                      type="number"
+                      min={5}
+                      value={orgPolicy.slaTargets[sev]}
+                      onChange={(e) =>
+                        setOrgPolicy({
+                          ...orgPolicy,
+                          slaTargets: {
+                            ...orgPolicy.slaTargets,
+                            [sev]: Math.max(5, Number(e.target.value) || 15),
+                          },
+                        })
+                      }
+                      className="mt-1 w-full rounded border border-slate-800 bg-[#05080B] px-2 py-1 font-mono text-xs text-slate-100"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-md border border-slate-800/90 bg-[#070C10] p-3.5 space-y-2">
+              <div className="font-mono text-[10px] font-semibold uppercase text-emerald-400">
+                Permitted Non-Financial Automated Actions
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {ALL_PERMITTED_NON_FINANCIAL_ACTIONS.map((act) => {
+                  const checked = orgPolicy.permittedAutomatedNonFinancialActions.includes(act);
+                  return (
+                    <label
+                      key={act}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-800 bg-[#0B1116] px-2 py-1 font-mono text-[10px] text-slate-200"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          const next: PermittedNonFinancialAction[] = checked
+                            ? orgPolicy.permittedAutomatedNonFinancialActions.filter((x) => x !== act)
+                            : [...orgPolicy.permittedAutomatedNonFinancialActions, act];
+                          setOrgPolicy({
+                            ...orgPolicy,
+                            permittedAutomatedNonFinancialActions: next,
+                          });
+                        }}
+                      />
+                      <span>{act}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Permanently Restricted Actions */}
+          <div className="rounded-md border border-rose-500/20 bg-rose-500/5 p-3">
+            <div className="font-mono text-[10px] font-semibold uppercase text-rose-300">
+              Immutable Restricted Actions (Permanently Blocked — Cannot Be Enabled)
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {orgPolicy.restrictedActions.map((ra) => (
+                <span
+                  key={ra}
+                  className="rounded border border-rose-500/30 bg-[#070C10] px-2 py-0.5 font-mono text-[10px] text-rose-300"
+                >
+                  {ra}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Optional Industry Starter Templates (Explicitly Badged as Templates) */}
+          {starterTemplates.length > 0 && (
+            <div className="space-y-2 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                  Optional Industry Starter Templates (NOT Active Customer Policies Until Adopted)
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+                {starterTemplates.map((tpl) => (
+                  <div
+                    key={tpl.id}
+                    className="flex flex-col justify-between rounded-md border border-slate-800 bg-[#070C10] p-3"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-300">
+                          OPTIONAL TEMPLATE
+                        </span>
+                        <span className="font-mono text-[9.5px] text-slate-500">{tpl.industry}</span>
+                      </div>
+                      <div className="mt-1.5 text-xs font-semibold text-slate-100">{tpl.name}</div>
+                      <p className="mt-1 text-[11px] text-slate-400">{tpl.tagline}</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={orgSaving}
+                      onClick={() => void handleAdoptStarterTemplate(tpl.id)}
+                      className="mt-3 w-full rounded border border-emerald-500/30 bg-emerald-500/10 py-1 font-mono text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40"
+                    >
+                      Adopt as Org Policy →
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Section 1: Financial, Blast-Radius & Velocity Caps */}
       <section className="tactical-card rounded-lg p-5">

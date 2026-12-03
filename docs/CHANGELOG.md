@@ -1,14 +1,20 @@
 # OpsPilot — Changelog
 
-## [Ascension 4.0.0] — 2026-12-02
+## [Ascension V3 — 3.0.0] — 2026-12-03
 ### Added
-- **Shared Autonomous Platform Core:** PostgreSQL SQL schema (`db/migrations/0001_ascension_core.sql`), dual-mode durable store, salted `scrypt` + HMAC `HttpOnly` auth/multi-org/RBAC/restricted rooms, Agent Control Plane (Loops A–G + pause/resume/approve/DLQ), 4-layer Org Memory & Entity Graph hybrid search, 9-class Evidence Provenance Integrity Auditor, Model Intelligence Gateway, Loop E Outcome Learning & Impact Ledger, Loop F Continuous Monitor (`vercel.json` 6h cron), Universal Context-Aware AI Workspace Assistant, and progressive-disclosure `AscensionPlatformDock`.
-- **OpsPilot Ascension Domain Studio & APIs:** Added dedicated domain engines, tenant-scoped REST APIs, and interactive studio UI.
-- **Independent Unseen Adversarial Evaluation Suite:** Added `eval/run-ascension-eval.mjs` -> 12/12 (100%) | Avg case latency: 25.73ms.
-- **Full 24-Document Engineering & Product Suite:** Grounded in verified code and December 2026 competitive research.
+- **Normalized 19-Table Relational Persistence (`db/migrations/0002_ascension_v3_normalized.sql`, `src/lib/platform/db.ts`, `src/lib/platform/store.ts`):** Replaced legacy single-row JSONB `ascension_app_state` blob with 19 independent tenant-scoped operational tables (+ `ascension_schema_migrations`), `pg.Pool` transactions, normalized local `node:sqlite` (WAL + foreign keys), honest `getDatabaseStatus()`, and fail-closed `ASCENSION_STRICT_DB=1` mode.
+- **Real Executable Control Plane & Durable Worker (`src/lib/platform/controlPlane.ts`, `src/lib/agent/v3Handlers.ts`, `scripts/worker.mjs`, `/api/worker/tick`):** Registered 11 real executable handlers (6 `core.*` + 5 `ops.*`: `ops.ingest_and_guardrail`, `ops.cluster_root_causes`, `ops.evaluate_policy`, `ops.execute_or_shadow`, `ops.verify_recurrence`) with 60s worker leases, persisted `checkpoint_step_index` crash recovery, dependency output chaining, missing/failing handler error propagation, and zero fabricated token/cost/coverage telemetry.
+- **First-Class Read-Only Shadow Mode (`src/lib/agent/shadowMode.ts`, `/api/shadow-mode`, `ShadowModeView.tsx`):** Counterfactual evaluation reports (`mode: 'SHADOW_READ_ONLY'`, `externalMutationsExecuted: 0`, `counterfactualOnly: true`) persisted to `domain_records`, `evidence_ledger`, and `audit_logs`.
+- **Configurable Per-Tenant Org Policy Engine (`src/lib/agent/policyEngine.ts`, `/api/policies`, `PolicyEngineView.tsx`):** Versioned per-org policy documents in `domain_records`, 3 explicit opt-in industry starter templates, and immutable non-financial invariants permanently prohibiting payment/refund execution (`IMMUTABLE_RESTRICTED_ACTIONS`).
+- **Multilingual Ticket Intelligence (`src/lib/agent/multilingual.ts`):** Expanded to 8 languages (`en`, `hi` Devanagari, `hi-Latn` Hinglish, `mr`, `ta`, `te`, `bn`, `es`) with Indic prompt-injection detection, multi-currency entity extraction, mandatory `originalTextVerbatim` preservation, and honesty-guarded dual-language drafting.
+- **Two-Way Least-Privilege Helpdesk Connectors & Inbound Webhooks (`src/lib/agent/helpdeskConnectors.ts`, `/api/connectors`, `/api/connectors/webhook/[provider]`, `/api/tickets`, `/api/integrations`):** Zendesk, Freshdesk, Intercom, and PagerDuty connectors with AES-256-GCM encrypted credentials, honest `unconnected` default state, permanent payment/refund ban, HMAC-SHA256 webhook verification, and `webhook_deliveries` replay deduplication.
+- **Strict Google-Only OpenRouter LLM Routing (`src/lib/platform/openrouter.ts`, `src/lib/platform/modelGateway.ts`, `src/lib/agent/llm.ts`):** Enforced `google/*` models pinned strictly to `google-vertex` / `google-ai-studio` (`allow_fallbacks: false`), hard-blocking OpenAI/Anthropic with `POLICY_BLOCKED` and transparently falling back locally when `OPENROUTER_API_KEY` is unavailable or returns HTTP 401.
+- **Security & Strict Empty-Workspace Hardening (`src/lib/platform/auth.ts`, `src/lib/platform/crypto.ts`, `src/lib/platform/ssrf.ts`, `src/lib/agent/presets.ts`):** Anonymous guests restricted to `viewer` with `[]` rooms; brand-new orgs start with `0` fake tickets and `DEFAULT_WEBHOOK_TARGETS = []`; synthetic scenarios quarantined inside `SafetySimulationView.tsx`; added DNS-rebinding SSRF guard, same-origin CSRF checks, AES-256-GCM encryption, and `CRON_SECRET` scheduler auth.
+- **Expanded Verification Suite (`test/ascension-v3-core.test.mjs`, `test/opspilot-v3.test.mjs`):** Automated coverage expanded from 26/26 to **42/42 PASS** (`npx tsc --noEmit` EXIT 0, `npm run build` Next.js 15.5.29 EXIT 0 across 27 routes).
+- **Updated Section 19 Documentation Suite (15 Docs in `docs/`):** Re-grounded all 15 required Project Ascension V3 docs (including new `docs/PRODUCT_READINESS.md`) in verified files, real test/eval outputs, and honest external blocker disclosures.
 
-### Fixed
-- Hardened numeric/regex parsing, immutable state returns (`structuredClone`), client/server bundle separation (`serverExternalPackages: ['pg']`), and above-the-fold UI polish.
+## [Ascension V2 Platform Baseline] — 2026-12-02
+- Introduced initial Ascension platform core (`0001_ascension_core.sql`), auth/RBAC, 4-layer memory, evidence auditor, prevention clustering, 4 deployment modes, `eval/run-ascension-eval.mjs` (12/12 PASS), and `AscensionPlatformDock`.
 
-## [V3.0.0 — V4.0-Preview] — 2026-12-01 to 2026-12-02
-- Distinct visual identity overhaul, `How to Use` onboarding, 3-arm ablation suites, SSRF-hardened webhooks, and security headers.
+## [OpsPilot Core V3 Preview] — 2026-12-01
+- Core 7-node triage DAG, 5-layer deterministic guardrails, 28-case 3-arm ablation benchmark (`eval/run-eval.mjs`), OpenTelemetry span waterfall, Blameless Post-Mortem Markdown / Linear JSON exports, and SSRF-hardened outbound webhooks.

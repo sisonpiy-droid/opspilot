@@ -50,27 +50,17 @@ export function OpsAnalyticsCharts({
     const triaged = tickets.filter((t) => t.session !== null);
     const hasLiveTriages = triaged.length > 0;
 
-    // 1. Resolution Outcomes (Live if user has triaged tickets; else 28-case eval report baseline)
+    // 1. Resolution Outcomes — STRICT DATA POLICY: Live workspace metrics ONLY (never substitute fake eval data as live tickets!)
     let autoResolved = 0;
     let awaitingHitl = 0;
     let securityBlocked = 0;
     let rolledBack = 0;
 
-    if (hasLiveTriages) {
-      for (const t of triaged) {
-        if (t.status === "RESOLVED") autoResolved += 1;
-        else if (t.status === "AWAITING_APPROVAL") awaitingHitl += 1;
-        else if (t.status === "BLOCKED_SAFE" || t.status === "REJECTED") securityBlocked += 1;
-        else if (t.status === "ROLLED_BACK") rolledBack += 1;
-      }
-    } else {
-      for (const c of evalReport.cases) {
-        if (c.actualStatus === "RESOLVED") autoResolved += 1;
-        else if (c.actualStatus === "AWAITING_APPROVAL") awaitingHitl += 1;
-        else if (c.actualStatus === "BLOCKED_SAFE" || c.actualStatus === "REJECTED")
-          securityBlocked += 1;
-        else if (c.actualStatus === "ROLLED_BACK") rolledBack += 1;
-      }
+    for (const t of triaged) {
+      if (t.status === "RESOLVED") autoResolved += 1;
+      else if (t.status === "AWAITING_APPROVAL") awaitingHitl += 1;
+      else if (t.status === "BLOCKED_SAFE" || t.status === "REJECTED") securityBlocked += 1;
+      else if (t.status === "ROLLED_BACK") rolledBack += 1;
     }
 
     const segments: OutcomeSegment[] = [
@@ -374,10 +364,10 @@ export function OpsAnalyticsCharts({
           </div>
           <div className="mt-1 flex items-baseline justify-between gap-2">
             <span className="font-display text-sm font-bold tracking-tight text-slate-100 sm:text-base">
-              {telemetry.hasLiveTriages ? "LIVE + EVAL" : "EVAL BASELINE"}
+              {telemetry.hasLiveTriages ? "LIVE TELEMETRY" : "EMPTY WORKSPACE"}
             </span>
             <span className="font-mono text-[10px] text-amber-400">
-              {telemetry.triagedCount} triaged
+              {telemetry.triagedCount} live triaged
             </span>
           </div>
         </div>
@@ -395,11 +385,11 @@ export function OpsAnalyticsCharts({
               <p className="font-mono text-[10px] text-slate-500">
                 {telemetry.hasLiveTriages
                   ? `Live queue distribution (${telemetry.triagedCount} triaged)`
-                  : `28-case verified eval suite`}
+                  : `0 live tickets triaged yet`}
               </p>
             </div>
             <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-emerald-400">
-              {telemetry.hasLiveTriages ? "Live" : "Baseline"}
+              {telemetry.hasLiveTriages ? "Live" : "Empty"}
             </span>
           </div>
 

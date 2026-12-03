@@ -28,8 +28,8 @@ interface TicketImportViewProps {
 export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
   const [mode, setMode] = useState<"bulk" | "single">("bulk");
 
-  // Bulk import state
-  const [rawPayload, setRawPayload] = useState<string>(SAMPLE_ZENDESK_JSON);
+  // Bulk import state — starts empty (strict empty-workspace data policy; zero auto-filled sample tickets)
+  const [rawPayload, setRawPayload] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Single ticket form state
@@ -138,14 +138,14 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
                   onClick={() => setRawPayload(SAMPLE_ZENDESK_JSON)}
                   className="rounded-md border border-slate-800/90 bg-[#070C10] px-2.5 py-1 font-mono text-[11px] text-slate-300 transition hover:border-emerald-500/35 hover:bg-[#101820]"
                 >
-                  Load Zendesk JSON Sample
+                  Insert Format Example (JSON)
                 </button>
                 <button
                   type="button"
                   onClick={() => setRawPayload(SAMPLE_SUPPORT_CSV)}
                   className="rounded-md border border-slate-800/90 bg-[#070C10] px-2.5 py-1 font-mono text-[11px] text-slate-300 transition hover:border-emerald-500/35 hover:bg-[#101820]"
                 >
-                  Load Support CSV Sample
+                  Insert Format Example (CSV)
                 </button>
                 <input
                   ref={fileInputRef}

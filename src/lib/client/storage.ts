@@ -39,6 +39,9 @@ export interface BusinessStarterTemplate {
   name: string;
   tagline: string;
   badge: string;
+  isTemplate: true;
+  activeCustomerPolicy: false;
+  templateDisclaimer: string;
   profile: BusinessProfile;
   recommendedCaps: Pick<
     EnterprisePolicyConfig,
@@ -49,16 +52,19 @@ export interface BusinessStarterTemplate {
 export const BUSINESS_STARTER_TEMPLATES: BusinessStarterTemplate[] = [
   {
     id: "indian-fintech-upi",
-    name: "Indian FinTech / UPI",
-    tagline: "NPCI/UPI double-charge triage, ₹5,000 auto-cap & Aadhaar/PAN PII masking",
-    badge: "INR · Empathetic",
+    name: "Indian FinTech / UPI (Starter Template)",
+    tagline: "Optional template: NPCI/UPI double-charge triage, ₹5,000 review boundary & Aadhaar/PAN PII masking",
+    badge: "TEMPLATE · INR",
+    isTemplate: true,
+    activeCustomerPolicy: false,
+    templateDisclaimer: "Optional industry starter template — not an active customer policy until explicitly adopted.",
     profile: {
-      companyName: "PayPulse FinTech",
-      supportTeamName: "PayPulse Payments Ops",
+      companyName: "Your FinTech Workspace",
+      supportTeamName: "Payments Ops Desk",
       defaultCurrency: "INR",
       replyTone: "empathetic",
       customPolicyNote:
-        "UPI & IMPS refunds settle within 24–48 business hours per NPCI guidelines.",
+        "UPI & IMPS refund recommendations require verified ledger reconciliation and finance approval.",
     },
     recommendedCaps: {
       autoRefundLimitInr: 5000,
@@ -69,16 +75,19 @@ export const BUSINESS_STARTER_TEMPLATES: BusinessStarterTemplate[] = [
   },
   {
     id: "global-b2b-saas",
-    name: "Global B2B SaaS",
-    tagline: "Enterprise API SLA credits, $250 auto-cap & executive incident comms",
-    badge: "USD · Enterprise",
+    name: "Global B2B SaaS (Starter Template)",
+    tagline: "Optional template: Enterprise API SLA analysis, $250 review boundary & executive incident comms",
+    badge: "TEMPLATE · USD",
+    isTemplate: true,
+    activeCustomerPolicy: false,
+    templateDisclaimer: "Optional industry starter template — not an active customer policy until explicitly adopted.",
     profile: {
-      companyName: "CloudScale AI",
-      supportTeamName: "CloudScale Enterprise Reliability",
+      companyName: "Your SaaS Workspace",
+      supportTeamName: "Enterprise Reliability Desk",
       defaultCurrency: "USD",
       replyTone: "enterprise",
       customPolicyNote:
-        "Approved SLA credits apply automatically to your next monthly invoice under MSA Section 4.2.",
+        "Proposed SLA credits require Finance approval before applying to customer invoices.",
     },
     recommendedCaps: {
       autoRefundLimitInr: 20000,
@@ -89,16 +98,19 @@ export const BUSINESS_STARTER_TEMPLATES: BusinessStarterTemplate[] = [
   },
   {
     id: "d2c-ecommerce",
-    name: "D2C E-Commerce",
-    tagline: "Fast checkout failure refunds, strict repeat-claim velocity cap & concise replies",
-    badge: "GBP · Concise",
+    name: "D2C E-Commerce (Starter Template)",
+    tagline: "Optional template: Checkout failure triage, strict repeat-claim velocity cap & concise replies",
+    badge: "TEMPLATE · GBP",
+    isTemplate: true,
+    activeCustomerPolicy: false,
+    templateDisclaimer: "Optional industry starter template — not an active customer policy until explicitly adopted.",
     profile: {
-      companyName: "Loom & Craft Goods",
-      supportTeamName: "Loom & Craft Customer Care",
+      companyName: "Your Commerce Workspace",
+      supportTeamName: "Customer Care Operations",
       defaultCurrency: "GBP",
       replyTone: "concise",
       customPolicyNote:
-        "Unfulfilled order refunds return to your original payment method within 3–5 business days.",
+        "Unfulfilled order refund flags are routed to finance for verification prior to settlement.",
     },
     recommendedCaps: {
       autoRefundLimitInr: 3500,
@@ -109,35 +121,8 @@ export const BUSINESS_STARTER_TEMPLATES: BusinessStarterTemplate[] = [
   },
 ];
 
-export const DEFAULT_WEBHOOK_TARGETS: WebhookTarget[] = [
-  {
-    id: "wh_slack_sev",
-    name: "Slack #sev-incidents",
-    provider: "slack",
-    url: "https://hooks.slack.com/services/T00000000/B00000000/OpsPilotEnterpriseDemo",
-    secret: "whsec_opspilot_slack_v3",
-    enabled: true,
-    triggerOn: ["P0_P1", "HITL_GATE", "SECURITY_BLOCK"],
-  },
-  {
-    id: "wh_pagerduty_oncall",
-    name: "PagerDuty Payments On-Call",
-    provider: "pagerduty",
-    url: "https://events.pagerduty.com/v2/enqueue",
-    secret: "whsec_opspilot_pd_v3",
-    enabled: true,
-    triggerOn: ["P0_P1"],
-  },
-  {
-    id: "wh_linear_ops",
-    name: "Linear OPS Team Triage",
-    provider: "linear",
-    url: "https://api.linear.app/graphql",
-    secret: "whsec_opspilot_linear_v3",
-    enabled: false,
-    triggerOn: ["POSTMORTEM"],
-  },
-];
+// STRICT DATA POLICY: Zero fabricated or pre-enabled webhook URLs/secrets in a disconnected workspace.
+export const DEFAULT_WEBHOOK_TARGETS: WebhookTarget[] = [];
 
 function safeReadJson<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
@@ -225,10 +210,11 @@ export function saveWebhookDeliveries(deliveries: WebhookDeliveryRecord[]): void
 
 export function loadModelPrefs(defaultProvider: LlmProvider): ModelPreferences {
   const stored = safeReadJson<Partial<ModelPreferences> | null>(KEYS.MODEL_PREFS, null);
-  const provider =
-    stored?.provider && ["local", "gemini", "openai", "anthropic"].includes(stored.provider)
+  const safeDefault: LlmProvider = defaultProvider === "gemini" ? "gemini" : "local";
+  const provider: LlmProvider =
+    stored?.provider && ["local", "gemini"].includes(stored.provider)
       ? stored.provider
-      : defaultProvider;
+      : safeDefault;
   return {
     provider,
     model: stored?.model?.trim() || DEFAULT_PROVIDER_MODELS[provider],

@@ -85,8 +85,11 @@ const CLASSIFICATION_LABELS: Record<EvidenceClassification, string> = {
   reported_claim: 'Reported Claim',
   founder_provided: 'Founder Provided',
   user_provided: 'User Provided',
-  model_inference: 'Model Inference',
+  secondary_estimate: 'Secondary Estimate',
+  model_inference: 'Analytical Inference',
+  illustrative_assumption: 'Illustrative Assumption',
   assumption: 'Assumption',
+  hypothesis: 'Hypothesis',
   estimate: 'Estimate',
   forecast: 'Forecast',
   unknown: 'Unknown',
@@ -168,9 +171,9 @@ export function AscensionPlatformDock({
   const [tickStatus, setTickStatus] = useState<string | null>(null);
 
   // Auth / Org state
-  const [authTab, setAuthTab] = useState<'login' | 'register' | 'team'>('login');
+  const [authTab, setAuthTab] = useState<'login' | 'register' | 'team'>('register');
   const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('AscensionDemo#2026');
+  const [loginPassword, setLoginPassword] = useState('');
   const [regName, setRegName] = useState('');
   const [regOrgName, setRegOrgName] = useState('');
   const [regEmail, setRegEmail] = useState('');
@@ -1086,7 +1089,9 @@ export function AscensionPlatformDock({
                                   <span>
                                     {s.iteration}. {s.name} ({s.status})
                                   </span>
-                                  <span className="font-mono text-[10px]">{s.durationMs}ms</span>
+                                  <span className="font-mono text-[10px]">
+                                    {s.durationMs !== null && s.durationMs !== undefined ? `${s.durationMs}ms` : 'pending'}
+                                  </span>
                                 </div>
                               ))}
                             </div>
@@ -1529,7 +1534,7 @@ export function AscensionPlatformDock({
                         className={inputCls}
                       />
                       <div className={`font-mono text-[10px] ${theme.mutedText}`}>
-                        Demo password for seeded workspace accounts: <code>AscensionDemo#2026</code>
+                        Sign in with your registered organisation credentials, or create a new tenant-isolated workspace under Register.
                       </div>
                       <button
                         type="submit"

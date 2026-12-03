@@ -52,30 +52,16 @@ const PROVIDERS: Array<{
 }> = [
   {
     id: "local",
-    name: "Local Policy Engine",
+    name: "Local Deterministic Policy Engine",
     defaultModel: DEFAULT_PROVIDER_MODELS.local,
-    subtitle: "Built-in deterministic reasoning engine · zero external latency · full 5-layer guardrails",
+    subtitle: "Built-in deterministic reasoning engine · zero external API dependency · full 5-layer guardrails",
     requiresKey: false,
   },
   {
     id: "gemini",
-    name: "Google Gemini",
+    name: "Google Gemini via OpenRouter (Google-Only)",
     defaultModel: DEFAULT_PROVIDER_MODELS.gemini,
-    subtitle: "Fast structured JSON synthesis for root-cause briefs & customer drafts",
-    requiresKey: true,
-  },
-  {
-    id: "openai",
-    name: "OpenAI",
-    defaultModel: DEFAULT_PROVIDER_MODELS.openai,
-    subtitle: "Structured JSON output synthesis via Chat Completions API",
-    requiresKey: true,
-  },
-  {
-    id: "anthropic",
-    name: "Anthropic Claude",
-    defaultModel: DEFAULT_PROVIDER_MODELS.anthropic,
-    subtitle: "Low-latency Messages API synthesis with strict prompt-injection isolation",
+    subtitle: "Pinned exclusively to google/* models on google-vertex / google-ai-studio (allow_fallbacks: false) via OPENROUTER_API_KEY",
     requiresKey: true,
   },
 ];

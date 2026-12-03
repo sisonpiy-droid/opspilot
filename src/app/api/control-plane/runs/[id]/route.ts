@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import '@/lib/agent/v3Handlers';
 import { resolvePrincipal } from '@/lib/platform/auth';
 import { controlRunLifecycle } from '@/lib/platform/controlPlane';
 

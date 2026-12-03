@@ -8,7 +8,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --import tsx --test test/opspilot.test.mjs test/ascension-platform.test.mjs",
+    "test": "node --import tsx --test test/opspilot.test.mjs test/ascension-platform.test.mjs test/ascension-v3-core.test.mjs test/opspilot-v3.test.mjs",
     "eval": "node eval/run-eval.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "eval:ascension": "node --import tsx eval/run-ascension-eval.mjs"

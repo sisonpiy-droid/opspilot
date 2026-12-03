@@ -1,5 +1,5 @@
-// Project Ascension — Shared Autonomous Platform Types
-// Strictly tenant-isolated, permission-aware, evidence-grounded.
+// Project Ascension V3 — Shared Autonomous Platform Types
+// Normalized relational entities, executable handler runtime, honest telemetry, strict tenant ACLs.
 
 export type OrgRole = 'admin' | 'partner' | 'analyst' | 'viewer';
 
@@ -21,6 +21,7 @@ export type RunState =
   | 'running'
   | 'awaiting_approval'
   | 'paused'
+  | 'blocked'
   | 'completed'
   | 'failed'
   | 'cancelled'
@@ -33,15 +34,28 @@ export type EvidenceClassification =
   | 'reported_claim'
   | 'founder_provided'
   | 'user_provided'
+  | 'secondary_estimate'
   | 'model_inference'
+  | 'illustrative_assumption'
   | 'assumption'
   | 'estimate'
   | 'forecast'
+  | 'hypothesis'
   | 'unknown';
 
 export type EvidenceFreshness = 'fresh' | 'aging' | 'stale';
 
 export type MetricBasis = 'measured' | 'user_reported' | 'estimated' | 'hypothetical';
+
+export type TelemetrySource = 'provider_reported' | 'deterministic_local' | 'unavailable';
+
+export interface DatabaseStatus {
+  engine: 'postgresql' | 'sqlite-local-dev' | 'unconfigured-ephemeral-preview';
+  databaseConfigured: boolean;
+  durableProduction: boolean;
+  schemaVersion: string;
+  warning?: string;
+}
 
 export interface Organisation {
   id: string;
@@ -77,13 +91,14 @@ export interface AuthSession {
   userId: string;
   orgId: string;
   tokenHash: string;
+  csrfToken: string;
   expiresAt: string;
   createdAt: string;
 }
 
 export interface RequestPrincipal {
   authenticated: boolean;
-  authMode: 'session-cookie' | 'workspace-guest';
+  authMode: 'session-cookie' | 'anonymous-guest' | 'scheduler-token';
   userId: string;
   email: string;
   displayName: string;
@@ -92,6 +107,7 @@ export interface RequestPrincipal {
   orgSlug: string;
   role: OrgRole;
   restrictedRoomIds: string[];
+  csrfToken?: string;
   availableOrgs: Array<{ id: string; name: string; slug: string; role: OrgRole }>;
 }
 
@@ -108,17 +124,33 @@ export interface AgentCapabilityDef {
   healthStatus: 'healthy' | 'degraded';
 }
 
+export interface StepTelemetry {
+  source: TelemetrySource;
+  modelUsed?: string;
+  tokensInput: number | null;
+  tokensOutput: number | null;
+  costUsd: number | null;
+  claimsProduced: number;
+  claimsSupported: number;
+  toolCallsExecuted: number;
+}
+
 export interface WorkflowStepRecord {
   stepId: string;
+  handlerKey: string;
   agentId: string;
   name: string;
-  status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped' | 'awaiting_approval';
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'blocked' | 'skipped' | 'awaiting_approval';
   iteration: number;
-  startedAt: string;
+  dependsOn: string[];
+  input: Record<string, unknown>;
+  output?: Record<string, unknown>;
+  startedAt?: string;
   completedAt?: string;
   durationMs: number;
   summary: string;
   evidenceIds: string[];
+  telemetry: StepTelemetry;
   error?: string;
 }
 
@@ -132,8 +164,12 @@ export interface RunResourceUsage {
   iterationsUsed: number;
   toolCallsUsed: number;
   elapsedMs: number;
-  tokensEstimated: number;
-  costEstimatedUsd: number;
+  telemetrySource: TelemetrySource;
+  tokensInput: number | null;
+  tokensOutput: number | null;
+  costUsd: number | null;
+  tokensEstimated: number | null;
+  costEstimatedUsd: number | null;
 }
 
 export interface AgentRunRecord {
@@ -156,6 +192,8 @@ export interface AgentRunRecord {
   outputs: Record<string, unknown>;
   validation: {
     passed: boolean;
+    materialClaimsCount: number;
+    supportedClaimsCount: number;
     unsupportedClaimsCount: number;
     evidenceCoveragePct: number;
     notes: string[];
@@ -170,6 +208,9 @@ export interface AgentRunRecord {
   maxRetries: number;
   errorHistory: Array<{ timestamp: string; message: string; stepId?: string }>;
   followUpConditions: string[];
+  leaseOwner?: string | null;
+  leaseExpiresAt?: string | null;
+  checkpointStepIndex: number;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -236,8 +277,18 @@ export interface EvidenceRecord {
   sourceUrl?: string;
   documentRef: string;
   excerpt: string;
-  sourceType: 'live_web' | 'github_api' | 'hn_api' | 'uploaded_document' | 'financial_model' | 'email_update' | 'crm_record' | 'internal_eval' | 'user_input';
-  sourceReliability: number; // 0-100
+  sourceType:
+    | 'live_web'
+    | 'github_api'
+    | 'hn_api'
+    | 'uploaded_document'
+    | 'financial_model'
+    | 'email_update'
+    | 'crm_record'
+    | 'internal_eval'
+    | 'user_input'
+    | 'reference_case';
+  sourceReliability: number;
   sectionRef?: string;
   extractionMethod: string;
   evidenceVersion: number;
@@ -245,6 +296,7 @@ export interface EvidenceRecord {
   retrievedAt: string;
   citedEvidenceIds: string[];
   contradictsEvidenceIds: string[];
+  reviewStatus?: 'unreviewed' | 'verified' | 'disputed' | 'superseded';
   contentHash: string;
 }
 
@@ -282,13 +334,56 @@ export interface MonitorSchedule {
   orgId: string;
   sourceKey: string;
   label: string;
+  targetUrl?: string;
+  sourceType: 'webpage' | 'github_repo' | 'hn_query' | 'rss_feed' | 'regulatory_page' | 'api_endpoint';
   cadenceMinutes: number;
+  cronExpression: string;
   enabled: boolean;
   lastRunAt?: string;
-  lastStatus: 'idle' | 'ok' | 'degraded' | 'blocked_no_credentials';
+  lastStatus: 'idle' | 'ok' | 'degraded' | 'blocked_no_credentials' | 'blocked_waf' | 'error';
+  lastHttpStatus?: number;
+  lastError?: string;
+  lastContentHash?: string;
   lastDeltaCount: number;
   seenFingerprints: string[];
   createdAt: string;
+}
+
+export interface MonitorSnapshot {
+  id: string;
+  monitorId: string;
+  orgId: string;
+  url: string;
+  contentHash: string;
+  httpStatus: number;
+  title: string;
+  extractedText: string;
+  diffSummary: string;
+  materialityScore: number;
+  fetchedAt: string;
+}
+
+export interface IntegrationConnection {
+  id: string;
+  orgId: string;
+  provider: string;
+  displayName: string;
+  category: 'crm' | 'data_room' | 'helpdesk' | 'calendar' | 'messaging' | 'research' | 'analytics';
+  status: 'unconnected' | 'connected' | 'degraded' | 'auth_error';
+  authType: 'api_key' | 'oauth2' | 'webhook' | 'manual_import';
+  hasCredentials: boolean;
+  keyVersion: string;
+  fieldMapping: Record<string, string>;
+  lastVerifiedAt?: string;
+  lastSyncAt?: string;
+  lastError?: string;
+  syncHistory: Array<{
+    timestamp: string;
+    status: 'ok' | 'error';
+    recordsSynced: number;
+    message: string;
+  }>;
+  updatedAt: string;
 }
 
 export interface AuditLogEntry {
@@ -324,6 +419,19 @@ export interface ModelGatewayMetrics {
   routes: Record<string, number>;
 }
 
+export interface DomainRecordRow<T = Record<string, unknown>> {
+  id: string;
+  orgId: string;
+  recordType: string;
+  entityKey: string;
+  restrictedRoomId?: string;
+  version: number;
+  payload: T;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface PlatformState {
   schemaVersion: string;
   appSlug: string;
@@ -340,7 +448,7 @@ export interface PlatformState {
   monitors: MonitorSchedule[];
   auditLogs: AuditLogEntry[];
   notifications: NotificationItem[];
-  domainData: Record<string, Record<string, unknown>>; // orgId -> app-specific durable domain store
+  domainData: Record<string, Record<string, unknown>>;
   gatewayMetrics: ModelGatewayMetrics;
 }
 

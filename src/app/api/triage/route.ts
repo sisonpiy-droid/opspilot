@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runTriageLoop } from "@/lib/agent/engine.ts";
+import { analyzeMultilingualTicket } from "@/lib/agent/multilingual";
 import {
   classifyRootCauseSignature,
   detectComplaintLanguage,
@@ -8,6 +9,7 @@ import {
   listOrgSopDocuments,
   retrieveRelevantSopSections,
 } from "@/lib/agent/preventionEngine";
+import "@/lib/agent/v3Handlers";
 import type { AgentConfig, DeploymentMode, IncidentInput } from "@/lib/agent/types.ts";
 import { resolvePrincipal } from "@/lib/platform/auth";
 
@@ -77,9 +79,14 @@ export async function POST(request: Request) {
       deploymentMode: activeDeploymentMode,
     };
 
-    const [session, sopDocs] = await Promise.all([
+    const [session, sopDocs, multilingualAnalysis] = await Promise.all([
       runTriageLoop(sanitizedInput, effectiveConfig),
       listOrgSopDocuments(principal),
+      analyzeMultilingualTicket(input.message, {
+        title: sanitizedInput.title,
+        customInjectionPatterns: effectiveConfig.customInjectionPatterns,
+        customPiiRules: effectiveConfig.customPiiRules,
+      }),
     ]);
 
     const languageAnalysis = detectComplaintLanguage(
@@ -101,6 +108,7 @@ export async function POST(request: Request) {
         session,
         deploymentMode: activeDeploymentMode,
         languageAnalysis,
+        multilingualAnalysis,
         rootCauseClassification,
         matchedSops,
       },

@@ -49,6 +49,8 @@ interface IncidentInboxViewProps {
   onOpenImport: () => void;
   onOpenWebhooks: () => void;
   onOpenBusinessSetup: () => void;
+  onOpenShadowMode?: () => void;
+  onOpenSimulation?: () => void;
 }
 
 const FILTER_TABS: Array<{ id: QueueFilter; label: string }> = [
@@ -108,6 +110,8 @@ export function IncidentInboxView({
   onOpenImport,
   onOpenWebhooks,
   onOpenBusinessSetup,
+  onOpenShadowMode,
+  onOpenSimulation,
 }: IncidentInboxViewProps) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<QueueFilter>("ALL");
@@ -192,7 +196,7 @@ export function IncidentInboxView({
               Live Operations Telemetry
             </span>
             <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-400">
-              {triagedCount > 0 ? `${triagedCount} LIVE` : "28 EVAL BASELINE"}
+              {triagedCount > 0 ? `${triagedCount} LIVE` : `${tickets.length} LIVE TICKETS`}
             </span>
             <span className="inline-flex items-center gap-1 font-mono text-[10px] text-slate-400">
               {showAnalytics ? (
@@ -405,16 +409,64 @@ export function IncidentInboxView({
 
         {/* RIGHT PANE: Incident Detail Workspace */}
         <div className="min-w-0 flex-1 overflow-y-auto pb-24">
-          <IncidentDetailView
-            ticket={selectedTicket}
-            isRunning={isRunning}
-            isApproving={isApproving}
-            showTelemetry={showTelemetry}
-            onToggleTelemetry={onToggleTelemetry}
-            onRunTicket={onRunTicket}
-            onDecision={onDecision}
-            onOpenWebhooks={onOpenWebhooks}
-          />
+          {tickets.length === 0 ? (
+            <div className="mx-auto flex max-w-2xl flex-col items-center justify-center px-6 py-16 text-center">
+              <div className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+                Strict Empty Workspace · Zero Fake Tickets
+              </div>
+              <h2 className="mt-4 font-display text-lg font-bold text-slate-100">
+                Your Live Incident Inbox Is Clean
+              </h2>
+              <p className="mt-2 text-xs leading-relaxed text-slate-400">
+                Disconnected workspaces never preload fabricated customer tickets or fake savings. Connect Zendesk, Freshdesk, Intercom, or PagerDuty, or upload real CSV/JSON support exports to evaluate in Shadow Mode and review permitted non-financial helpdesk actions.
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={onOpenWebhooks}
+                  className="rounded-md bg-[#10B981] px-4 py-2 text-xs font-semibold text-[#05080B] transition hover:bg-emerald-400"
+                >
+                  Connect Helpdesk
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenImport}
+                  className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+                >
+                  Upload CSV / JSON Tickets
+                </button>
+                {onOpenShadowMode && (
+                  <button
+                    type="button"
+                    onClick={onOpenShadowMode}
+                    className="rounded-md border border-cyan-500/35 bg-cyan-500/10 px-4 py-2 text-xs font-semibold text-cyan-300 transition hover:bg-cyan-500/20"
+                  >
+                    Open Shadow Mode
+                  </button>
+                )}
+              </div>
+              {onOpenSimulation && (
+                <button
+                  type="button"
+                  onClick={onOpenSimulation}
+                  className="mt-5 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 font-mono text-[11px] text-amber-300 transition hover:bg-amber-500/20"
+                >
+                  Want to test guardrails &amp; rollback safely? Open Isolated Safety Simulation Sandbox →
+                </button>
+              )}
+            </div>
+          ) : (
+            <IncidentDetailView
+              ticket={selectedTicket}
+              isRunning={isRunning}
+              isApproving={isApproving}
+              showTelemetry={showTelemetry}
+              onToggleTelemetry={onToggleTelemetry}
+              onRunTicket={onRunTicket}
+              onDecision={onDecision}
+              onOpenWebhooks={onOpenWebhooks}
+            />
+          )}
         </div>
       </div>
     </div>

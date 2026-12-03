@@ -8,7 +8,9 @@ import {
   Building2,
   Clock,
   Cpu,
+  Eye,
   FileText,
+  FlaskConical,
   GitMerge,
   Inbox,
   Menu,
@@ -76,8 +78,11 @@ import { IntegrationsView } from "./IntegrationsView.tsx";
 import { PolicyEngineView } from "./PolicyEngineView.tsx";
 import { PreventionCenterView } from "./PreventionCenterView.tsx";
 import { ResearchEvalsView } from "./ResearchEvalsView.tsx";
+import { SafetySimulationView } from "./SafetySimulationView.tsx";
 import { SettingsView } from "./SettingsView.tsx";
+import { ShadowModeView } from "./ShadowModeView.tsx";
 import { TicketImportView } from "./TicketImportView.tsx";
+import type { WorkspaceTicket } from "@/lib/agent/helpdeskConnectors";
 import {
   AscensionPlatformDock,
   type PlatformTheme,
@@ -90,39 +95,61 @@ interface OpsPilotWorkspaceProps {
   serverDefaultMode: EngineMode;
 }
 
-function buildInitialQueue(presets: PresetIncident[]): QueueTicket[] {
-  const now = Date.now();
-  const slaOffsetsMin = [24, 180, 28, 120, 12, 48];
-  return presets.map((preset, idx) => ({
-    id: `TKT-${4401 + idx}`,
-    createdAt: new Date(now - (idx + 1) * 3 * 60000).toISOString(),
-    slaDeadlineAt: new Date(now + (slaOffsetsMin[idx] ?? 60) * 60000).toISOString(),
-    source: "BUILT_IN",
-    presetId: preset.id,
-    input: preset.input,
-    status: "PENDING",
+function workspaceTicketToQueueTicket(wt: WorkspaceTicket): QueueTicket {
+  const createdMs = Date.parse(wt.createdAt) || Date.now();
+  const statusMap: Record<WorkspaceTicket["status"], QueueTicket["status"]> = {
+    OPEN: "PENDING",
+    TRIAGED: "AWAITING_APPROVAL",
+    SHADOW_REVIEWED: "PENDING",
+    AWAITING_APPROVAL: "AWAITING_APPROVAL",
+    BLOCKED_SAFE: "BLOCKED_SAFE",
+    RESOLVED_CONFIRMED: "RESOLVED",
+  };
+  const sourceMap: Record<WorkspaceTicket["provider"], QueueTicket["source"]> = {
+    csv_import: "CSV_IMPORT",
+    json_import: "JSON_IMPORT",
+    manual: "MANUAL",
+    zendesk: "JSON_IMPORT",
+    freshdesk: "JSON_IMPORT",
+    intercom: "JSON_IMPORT",
+    pagerduty: "JSON_IMPORT",
+  };
+  return {
+    id: wt.id,
+    createdAt: wt.createdAt,
+    slaDeadlineAt: new Date(createdMs + 60 * 60000).toISOString(),
+    source: sourceMap[wt.provider] ?? "MANUAL",
+    input: {
+      title: wt.title,
+      message: wt.originalTextVerbatim,
+      customerEmail: wt.customerEmail,
+      orderId: wt.orderId,
+      paymentId: wt.paymentId,
+      channel: wt.channel,
+    },
+    status: statusMap[wt.status] ?? "PENDING",
     session: null,
-  }));
+  };
 }
 
 function serverModeToProvider(mode: EngineMode): LlmProvider {
   if (mode === "LIVE_LLM_GEMINI") return "gemini";
-  if (mode === "LIVE_LLM_OPENAI") return "openai";
-  if (mode === "LIVE_LLM_ANTHROPIC") return "anthropic";
   return "local";
 }
 
 const VIEW_LABELS: Record<NavView, string> = {
-  guide: "How to Use",
-  inbox: "Incident Inbox",
+  guide: "Control Room",
+  inbox: "Live Incident Inbox",
+  shadow: "Shadow Mode",
   import: "Import / New Ticket",
   prevention: "Prevention & Modes",
   policies: "Policy Engine",
   audit: "Audit Ledger",
-  integrations: "Integrations",
+  integrations: "Connectors & Hooks",
+  simulation: "Isolated Safety Sim",
   evals: "Research & Evals",
   architecture: "Architecture",
-  settings: "Settings · Business & Models",
+  settings: "Settings · Org & Google AI",
 };
 
 const OPSPILOT_PLATFORM_THEME: PlatformTheme = {
@@ -158,11 +185,9 @@ export function OpsPilotWorkspace({
   const [uxLayer, setUxLayer] = useState<UxLayer>("operator");
   const [deploymentMode, setDeploymentMode] = useState<DeploymentMode>("human_approved");
 
-  // Queue & Active Incident State
-  const [tickets, setTickets] = useState<QueueTicket[]>(() => buildInitialQueue(presets));
-  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(() =>
-    presets.length > 0 ? "TKT-4401" : null
-  );
+  // Queue & Active Incident State — STRICT EMPTY WORKSPACE POLICY: ZERO fake preloaded tickets!
+  const [tickets, setTickets] = useState<QueueTicket[]>([]);
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [showTelemetry, setShowTelemetry] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [isBatchRunning, setIsBatchRunning] = useState(false);
@@ -241,6 +266,24 @@ export function OpsPilotWorkspace({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const refreshLiveWorkspaceTickets = useCallback(async () => {
+    try {
+      const res = await fetch("/api/tickets", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = (await res.json()) as { tickets?: WorkspaceTicket[] };
+      const mapped = (json.tickets ?? []).map(workspaceTicketToQueueTicket);
+      setTickets((prev) => {
+        const sessionById = new Map(prev.map((t) => [t.id, { status: t.status, session: t.session }]));
+        return mapped.map((m) => {
+          const existing = sessionById.get(m.id);
+          return existing?.session ? { ...m, status: existing.status, session: existing.session } : m;
+        });
+      });
+    } catch {
+      // Non-blocking
+    }
+  }, []);
+
   const refreshOrgDeploymentMode = useCallback(async () => {
     try {
       const res = await fetch("/api/prevention", { cache: "no-store" });
@@ -253,10 +296,11 @@ export function OpsPilotWorkspace({
     }
   }, []);
 
-  // Hydrate active server-persisted deployment mode on mount
+  // Hydrate active server-persisted deployment mode & real org live tickets on mount
   useEffect(() => {
     void refreshOrgDeploymentMode();
-  }, [refreshOrgDeploymentMode]);
+    void refreshLiveWorkspaceTickets();
+  }, [refreshOrgDeploymentMode, refreshLiveWorkspaceTickets]);
 
   // Hydration-safe clock tick for live SLA compliance % in top telemetry bar
   useEffect(() => {
@@ -394,7 +438,7 @@ export function OpsPilotWorkspace({
   const handleQuickTriageCustom = useCallback(
     async (input: IncidentInput) => {
       const now = Date.now();
-      const newTicket: QueueTicket = {
+      let newTicket: QueueTicket = {
         id: `TKT-${Math.floor(5000 + Math.random() * 4000)}`,
         createdAt: new Date(now).toISOString(),
         slaDeadlineAt: new Date(now + 45 * 60000).toISOString(),
@@ -403,6 +447,21 @@ export function OpsPilotWorkspace({
         status: "PENDING",
         session: null,
       };
+      try {
+        const res = await fetch("/api/tickets", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: "manual", tickets: [input] }),
+        });
+        if (res.ok) {
+          const json = (await res.json()) as { ingested?: WorkspaceTicket[] };
+          if (json.ingested?.[0]) {
+            newTicket = workspaceTicketToQueueTicket(json.ingested[0]);
+          }
+        }
+      } catch {
+        // Continue with client ticket if offline
+      }
       setTickets((prev) => [newTicket, ...prev]);
       setSelectedTicketId(newTicket.id);
       markWorkspaceActivated();
@@ -418,40 +477,13 @@ export function OpsPilotWorkspace({
     [executeTriageForTicket, markWorkspaceActivated]
   );
 
+  // STRICT DATA POLICY: Synthetic preset scenarios ONLY run inside the Isolated Safety Simulation sandbox,
+  // NEVER mixed into the customer's live inbox queue!
   const handleQuickTriagePreset = useCallback(
-    async (presetId: string) => {
-      const existing = tickets.find((t) => t.presetId === presetId);
-      let targetTicket = existing;
-
-      if (!targetTicket) {
-        const preset = presets.find((p) => p.id === presetId);
-        if (!preset) return;
-        const now = Date.now();
-        targetTicket = {
-          id: `TKT-${Math.floor(5000 + Math.random() * 4000)}`,
-          createdAt: new Date(now).toISOString(),
-          slaDeadlineAt: new Date(now + 30 * 60000).toISOString(),
-          source: "BUILT_IN",
-          presetId: preset.id,
-          input: preset.input,
-          status: "PENDING",
-          session: null,
-        };
-        setTickets((prev) => [targetTicket!, ...prev]);
-      }
-
-      setSelectedTicketId(targetTicket.id);
-      markWorkspaceActivated();
-      setIsRunning(true);
-      setErrorMsg(null);
-      try {
-        await executeTriageForTicket(targetTicket);
-        setActiveView("inbox");
-      } finally {
-        setIsRunning(false);
-      }
+    async (_presetId: string) => {
+      setActiveView("simulation");
     },
-    [tickets, presets, executeTriageForTicket, markWorkspaceActivated]
+    []
   );
 
   const handleAddTickets = useCallback(
@@ -461,6 +493,8 @@ export function OpsPilotWorkspace({
       autoTriage: boolean
     ) => {
       const now = Date.now();
+      const apiSource =
+        source === "CSV_IMPORT" ? "csv_import" : source === "JSON_IMPORT" ? "json_import" : "manual";
       const newItems: QueueTicket[] = inputs.map((input, idx) => ({
         id: `TKT-${Math.floor(5000 + Math.random() * 4000)}-${idx + 1}`,
         createdAt: new Date(now).toISOString(),
@@ -475,6 +509,16 @@ export function OpsPilotWorkspace({
       setSelectedTicketId(newItems[0]?.id ?? null);
       markWorkspaceActivated();
       setActiveView("inbox");
+
+      // Persist to tenant-isolated domain_records so Shadow Mode & Control-Plane see real live tickets
+      void fetch("/api/tickets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source: apiSource,
+          tickets: inputs.map((inp, idx) => ({ ...inp, id: newItems[idx].id })),
+        }),
+      }).catch(() => undefined);
 
       appendAudit({
         eventType: "TICKET_IMPORT",
@@ -820,13 +864,21 @@ export function OpsPilotWorkspace({
       items: [
         {
           id: "inbox",
-          label: "Incident Inbox",
+          label: "Live Incident Inbox",
           shortLabel: "Inbox",
           icon: Inbox,
-          badge: awaitingCount > 0 ? String(awaitingCount) : undefined,
+          badge: tickets.length > 0 ? String(tickets.length) : undefined,
           railBadge:
             awaitingCount > 0 ? (awaitingCount > 99 ? "99+" : String(awaitingCount)) : undefined,
           badgeTone: "amber",
+        },
+        {
+          id: "shadow",
+          label: "Shadow Mode",
+          shortLabel: "Shadow",
+          icon: Eye,
+          badge: "READ-ONLY",
+          badgeTone: "emerald",
         },
         {
           id: "import",
@@ -873,9 +925,17 @@ export function OpsPilotWorkspace({
         },
         {
           id: "integrations",
-          label: "Integrations",
-          shortLabel: "Hooks",
+          label: "Connectors & Hooks",
+          shortLabel: "Connect",
           icon: Webhook,
+        },
+        {
+          id: "simulation",
+          label: "Isolated Safety Sim",
+          shortLabel: "Sim",
+          icon: FlaskConical,
+          badge: "SANDBOX",
+          badgeTone: "amber",
         },
       ],
     },
@@ -911,14 +971,7 @@ export function OpsPilotWorkspace({
       ? "Local Policy Engine"
       : `${llmProvider.charAt(0).toUpperCase() + llmProvider.slice(1)} · ${modelName}`;
 
-  const engineShortCode =
-    llmProvider === "local"
-      ? "LOCAL"
-      : llmProvider === "gemini"
-        ? "GEMINI"
-        : llmProvider === "openai"
-          ? "OPENAI"
-          : "CLAUDE";
+  const engineShortCode = llmProvider === "local" ? "LOCAL" : "GOOGLE";
 
   const brandDisplayName = businessProfile.companyName.trim() || "OpsPilot";
   const isCustomBrand = brandDisplayName.toLowerCase() !== "opspilot";
@@ -1409,6 +1462,24 @@ export function OpsPilotWorkspace({
                 onOpenImport={() => handleNavigate("import")}
                 onOpenWebhooks={() => handleNavigate("integrations")}
                 onOpenBusinessSetup={() => handleNavigate("settings")}
+                onOpenShadowMode={() => handleNavigate("shadow")}
+                onOpenSimulation={() => handleNavigate("simulation")}
+              />
+            )}
+
+            {activeView === "shadow" && (
+              <ShadowModeView
+                liveTicketCount={tickets.length}
+                onNavigateImport={() => handleNavigate("import")}
+                onNavigateConnectors={() => handleNavigate("integrations")}
+              />
+            )}
+
+            {activeView === "simulation" && (
+              <SafetySimulationView
+                policy={policy}
+                businessProfile={businessProfile}
+                onOpenWebhooks={() => handleNavigate("integrations")}
               />
             )}
 
@@ -1512,6 +1583,7 @@ export function OpsPilotWorkspace({
         onUxLayerChange={setUxLayer}
         onPrincipalChange={() => {
           void refreshOrgDeploymentMode();
+          void refreshLiveWorkspaceTickets();
         }}
       />
     </div>

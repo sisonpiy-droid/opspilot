@@ -17,10 +17,11 @@ const {
   resolvePrincipal,
 } = await import("../src/lib/platform/auth.ts");
 const {
-  advanceRunExecution,
   controlRunLifecycle,
   createControlPlaneRun,
+  executeRunWithLease,
   listControlPlaneRuns,
+  registerStepHandler,
 } = await import("../src/lib/platform/controlPlane.ts");
 const {
   auditEvidenceIntegrity,
@@ -255,15 +256,39 @@ test("A3. Control Plane: idempotency, bounded approval gate, RBAC approval & DLQ
   assert.equal(approved.state, "completed");
   assert.equal(approved.approvedBy, "cp-admin@ctrlops.io");
 
-  // Simulate transient failure -> dead_letter -> retry_dlq -> completed
+  // Real handler transient failure -> dead_letter -> retry_dlq -> completed
+  let failCount = 0;
+  registerStepHandler("test.dlq_transient_step", async () => {
+    failCount += 1;
+    if (failCount <= 2) {
+      throw new Error("Simulated transient upstream 503");
+    }
+    return {
+      status: "completed",
+      summary: "Recovered cleanly after DLQ retry",
+      output: { recovered: true },
+      claimsProduced: 1,
+      claimsSupported: 1,
+    };
+  });
   const dlq = await createControlPlaneRun(reg.principal, {
     workflowType: "monitor_retry_test",
     loopType: "A_research",
     objective: "Test DLQ recovery",
     approvalRequired: false,
-    simulateFailureOnce: true,
+    customSteps: [
+      {
+        stepId: "transient_1",
+        name: "Transient Step",
+        agentId: "ops_intake_classifier",
+        handlerKey: "test.dlq_transient_step",
+      },
+    ],
   });
-  assert.equal(dlq.run.state, "dead_letter");
+  // First execution fails -> 'failed' (retryCount=1); retry_dlq fails again -> retryCount=2 === maxRetries -> 'dead_letter'
+  assert.equal(dlq.run.state, "failed");
+  const dlq2 = await controlRunLifecycle(reg.principal, dlq.run.id, "retry_dlq");
+  assert.equal(dlq2.state, "dead_letter");
   const recovered = await controlRunLifecycle(reg.principal, dlq.run.id, "retry_dlq");
   assert.equal(recovered.state, "completed");
 
@@ -552,8 +577,13 @@ test("A8. HTTP Route Handlers: /api/health, /api/triage (400 + mode awareness), 
   assert.equal(healthRes.status, 200);
   const healthJson = await healthRes.json();
   assert.equal(healthJson.status, "ok");
-  assert.ok(["postgresql", "durable-local-fs"].includes(healthJson.storageMode));
-  assert.equal(healthJson.schemaVersion, "0001_ascension_core");
+  assert.ok(
+    ["postgresql", "sqlite-local-dev", "unconfigured-ephemeral-preview"].includes(
+      healthJson.storageMode
+    )
+  );
+  assert.equal(healthJson.schemaVersion, "0002_ascension_v3_normalized");
+  assert.equal(typeof healthJson.databaseStatus, "object");
   assert.equal(typeof healthJson.authSecretConfigured, "boolean");
   assert.equal(healthJson.deploymentMode, "human_approved");
 

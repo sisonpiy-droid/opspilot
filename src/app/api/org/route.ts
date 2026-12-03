@@ -1,17 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  assertRole,
   inviteOrgMember,
   resolvePrincipal,
   setSessionCookie,
   switchActiveOrg,
 } from '@/lib/platform/auth';
+import { verifySameOriginRequest } from '@/lib/platform/crypto';
+import {
+  GOOGLE_PROVIDER_ROUTING,
+  VERIFIED_GOOGLE_MODELS,
+  isOpenRouterConfigured,
+} from '@/lib/platform/openrouter';
 import {
   appendAuditLog,
-  hasRoleAtLeast,
+  getDbStatusSummary,
   loadPlatformState,
   mutatePlatformState,
 } from '@/lib/platform/store';
 import type { OrgRole } from '@/lib/platform/types';
+
+export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
   const principal = await resolvePrincipal(req);
@@ -38,6 +47,14 @@ export async function GET(req: NextRequest) {
 
   const wantExport = req.nextUrl.searchParams.get('export') === '1';
   if (wantExport) {
+    try {
+      assertRole(principal, 'partner');
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : 'Forbidden' },
+        { status: principal.authenticated ? 403 : 401 }
+      );
+    }
     return NextResponse.json({
       exportedAt: new Date().toISOString(),
       organisation: org,
@@ -56,11 +73,24 @@ export async function GET(req: NextRequest) {
     principal,
     members,
     auditLogs,
+    databaseStatus: getDbStatusSummary(),
     gatewayMetrics: state.gatewayMetrics,
+    aiGateway: {
+      gateway: 'openrouter',
+      vendorPolicy: 'google-only',
+      infrastructurePin: [...GOOGLE_PROVIDER_ROUTING.only],
+      liveConfigured: isOpenRouterConfigured(),
+      models: VERIFIED_GOOGLE_MODELS,
+    },
   });
 }
 
 export async function POST(req: NextRequest) {
+  const originCheck = verifySameOriginRequest(req);
+  if (!originCheck.ok) {
+    return NextResponse.json({ error: originCheck.reason }, { status: 403 });
+  }
+
   const principal = await resolvePrincipal(req);
   let body: {
     action?: 'invite' | 'switch' | 'update_retention';
@@ -94,87 +124,38 @@ export async function POST(req: NextRequest) {
       if (!body.targetOrgId) {
         return NextResponse.json({ error: 'targetOrgId is required.' }, { status: 400 });
       }
-      const { principal: nextPrincipal, signedToken } = await switchActiveOrg(
-        req,
-        principal,
-        body.targetOrgId
-      );
-      const res = NextResponse.json({ principal: nextPrincipal });
-      setSessionCookie(res, signedToken);
+      const switched = await switchActiveOrg(req, principal, body.targetOrgId);
+      const res = NextResponse.json({ principal: switched.principal });
+      setSessionCookie(res, switched.signedToken);
       return res;
     }
 
     if (body.action === 'update_retention') {
-      if (!hasRoleAtLeast(principal.role, 'admin')) {
-        return NextResponse.json({ error: 'Admin role required.' }, { status: 403 });
-      }
-      const days = Math.max(7, Math.min(3650, Number(body.retentionDays || 365)));
-      await mutatePlatformState((state) => {
+      assertRole(principal, 'admin');
+      const days = Math.max(30, Math.min(3650, Number(body.retentionDays ?? 365)));
+      const updated = await mutatePlatformState((state) => {
         const org = state.organisations.find((o) => o.id === principal.orgId);
-        if (org) {
-          org.retentionDays = days;
-          org.updatedAt = new Date().toISOString();
-        }
+        if (!org) throw new Error('Organisation not found.');
+        org.retentionDays = days;
+        org.updatedAt = new Date().toISOString();
         appendAuditLog(state, {
           orgId: principal.orgId,
           actorId: principal.userId,
           actorRole: principal.role,
-          action: 'org.retention_updated',
+          action: 'org.update_retention',
           resourceType: 'organisation',
-          resourceId: principal.orgId,
+          resourceId: org.id,
           details: { retentionDays: days },
         });
+        return org;
       });
-      return NextResponse.json({ ok: true, retentionDays: days });
+      return NextResponse.json({ organisation: updated });
     }
 
-    return NextResponse.json({ error: 'Unknown org action.' }, { status: 400 });
+    return NextResponse.json({ error: 'Unsupported org action.' }, { status: 400 });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Organisation action failed.';
-    return NextResponse.json({ error: msg }, { status: msg.startsWith('FORBIDDEN') ? 403 : 400 });
+    const msg = err instanceof Error ? err.message : 'Org action failed.';
+    const status = msg.startsWith('UNAUTHORIZED:') ? 401 : msg.startsWith('FORBIDDEN:') ? 403 : 400;
+    return NextResponse.json({ error: msg }, { status });
   }
-}
-
-export async function DELETE(req: NextRequest) {
-  const principal = await resolvePrincipal(req);
-  if (!hasRoleAtLeast(principal.role, 'admin')) {
-    return NextResponse.json(
-      { error: 'FORBIDDEN: Only organisation admins may purge tenant records.' },
-      { status: 403 }
-    );
-  }
-  const confirm = req.nextUrl.searchParams.get('confirm');
-  if (confirm !== 'PURGE_ORG_DATA') {
-    return NextResponse.json(
-      { error: 'Explicit confirmation parameter ?confirm=PURGE_ORG_DATA is required.' },
-      { status: 400 }
-    );
-  }
-
-  const deletedCounts = await mutatePlatformState((state) => {
-    const beforeRuns = state.runs.length;
-    const beforeMem = state.memories.length;
-    const beforeEv = state.evidence.length;
-    state.runs = state.runs.filter((r) => r.orgId !== principal.orgId);
-    state.memories = state.memories.filter((m) => m.orgId !== principal.orgId);
-    state.evidence = state.evidence.filter((e) => e.orgId !== principal.orgId);
-    state.outcomes = state.outcomes.filter((o) => o.orgId !== principal.orgId);
-    state.notifications = state.notifications.filter((n) => n.orgId !== principal.orgId);
-    appendAuditLog(state, {
-      orgId: principal.orgId,
-      actorId: principal.userId,
-      actorRole: principal.role,
-      action: 'org.data_purged',
-      resourceType: 'organisation',
-      resourceId: principal.orgId,
-      details: { confirm },
-    });
-    return {
-      runsDeleted: beforeRuns - state.runs.length,
-      memoriesDeleted: beforeMem - state.memories.length,
-      evidenceDeleted: beforeEv - state.evidence.length,
-    };
-  });
-
-  return NextResponse.json({ ok: true, deletedCounts });
 }

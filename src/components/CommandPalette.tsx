@@ -24,11 +24,13 @@ import type { QueueTicket } from "@/lib/agent/types.ts";
 export type NavView =
   | "guide"
   | "inbox"
+  | "shadow"
   | "import"
   | "prevention"
   | "policies"
   | "audit"
   | "integrations"
+  | "simulation"
   | "evals"
   | "architecture"
   | "settings";
@@ -167,12 +169,35 @@ export function CommandPalette({
       {
         id: "nav-inbox",
         group: "Navigation",
-        label: "Incident Inbox",
-        sublabel: "Multi-ticket split-pane operations queue",
+        label: "Live Incident Inbox",
+        sublabel: "Real connected or imported workspace tickets (starts empty)",
         shortcut: "G I",
         icon: Inbox,
         onSelect: () => {
           onNavigate("inbox");
+          onClose();
+        },
+      },
+      {
+        id: "nav-shadow",
+        group: "Navigation",
+        label: "Shadow Mode (Read-Only)",
+        sublabel: "Counterfactual evaluation across EN/HI/Hinglish/regional tickets — 0 mutations",
+        shortcut: "G S",
+        icon: Activity,
+        onSelect: () => {
+          onNavigate("shadow");
+          onClose();
+        },
+      },
+      {
+        id: "nav-simulation",
+        group: "Navigation",
+        label: "Isolated Safety & Rollback Simulation Sandbox",
+        sublabel: "Synthetic adversarial & rollback drills — strictly isolated from live inbox",
+        icon: Shield,
+        onSelect: () => {
+          onNavigate("simulation");
           onClose();
         },
       },

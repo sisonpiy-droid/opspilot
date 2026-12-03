@@ -76,58 +76,58 @@ const WALKTHROUGH_STEPS: Array<{
 }> = [
   {
     step: 1,
-    title: "Customize Your Brand, Currency & Guardrail Caps",
+    title: "Connect Helpdesk or Upload Real Support Tickets",
     description:
-      "Pick a 1-click starter template (Indian FinTech / Global SaaS / D2C) or enter your company name, sign-off desk, currency (INR, USD, EUR, GBP), reply tone, and refund limits so every reply and post-mortem speaks for your business.",
-    actionLabel: "Open Business Setup",
-    targetView: "settings",
-    secondaryLabel: "Edit Policy Caps",
-    secondaryView: "policies",
-    icon: Building2,
+      "Connect Zendesk, Freshdesk, Intercom, or PagerDuty with least-privilege encrypted credentials (honest unconnected status until verified), or upload real CSV/JSON ticket exports. Disconnected workspaces start strictly empty with zero fake tickets.",
+    actionLabel: "Connect Helpdesk",
+    targetView: "integrations",
+    secondaryLabel: "Upload CSV / JSON",
+    secondaryView: "import",
+    icon: Webhook,
   },
   {
     step: 2,
-    title: "Triage Inbox Tickets or Paste Your Own",
+    title: "Configure Organisation Policies & Guardrail Boundaries",
     description:
-      "Run 1-click Batch Auto-Triage on the preloaded operations queue, or click + New Ticket to paste any real customer complaint, double-charge, or outage escalation from your own support desk.",
-    actionLabel: "Open Incident Inbox",
-    targetView: "inbox",
-    secondaryLabel: "+ New Ticket",
-    secondaryView: "import",
-    icon: Inbox,
-  },
-  {
-    step: 3,
-    title: "Review 6-Tool Investigation & 5-Layer Guardrails",
-    description:
-      "Inspect how OpsPilot queries Payments Ledger, Server Logs, Policy KB, CRM, Upstream Status, and Blast-Radius Correlator in parallel — then verifies every action against prompt-injection, idempotency, monetary caps, PII redaction, and fraud velocity.",
-    actionLabel: "Inspect Active Incident",
-    targetView: "inbox",
-    secondaryLabel: "View Architecture",
-    secondaryView: "architecture",
+      "Persist per-tenant SLA targets, escalation queues, PII redaction rules, refund analysis/flagging thresholds (zero payment execution), restricted actions, and permitted automated non-financial helpdesk actions — or explicitly adopt an optional starter template.",
+    actionLabel: "Configure Policies",
+    targetView: "policies",
+    secondaryLabel: "Org & Google AI",
+    secondaryView: "settings",
     icon: Shield,
   },
   {
-    step: 4,
-    title: "Approve, Modify, or Rollback High-Risk Actions",
+    step: 3,
+    title: "Run First-Class Read-Only Shadow Mode",
     description:
-      "When a payout exceeds your autonomous cap, triggers velocity limits, or breaches blast-radius bounds, OpsPilot pauses safely with a pre-flight ledger diff. Approve, adjust the amount, reject, or simulate a 1-click rollback with full audit trails.",
-    actionLabel: "Review Approvals",
+      "Evaluate real imported or connected tickets across English, Hindi (Devanagari), Hinglish, Marathi, Tamil, Telugu, and Bengali in strict read-only Shadow Mode (0 external mutations) — preserving exact verbatim customer text alongside counterfactual findings.",
+    actionLabel: "Run Shadow Mode",
+    targetView: "shadow",
+    secondaryLabel: "View Prevention",
+    secondaryView: "prevention",
+    icon: Search,
+  },
+  {
+    step: 4,
+    title: "Review Shadow Findings, Root-Cause Clusters & Approvals",
+    description:
+      "Inspect discovered root-cause clusters, policy violations, duplicate-refund flags, PII risks caught, and uncertain items. Approve only permitted non-financial helpdesk actions (internal notes, tags, status, assignment) verified by real connector receipts.",
+    actionLabel: "Open Live Inbox",
     targetView: "inbox",
-    secondaryLabel: "Open Audit Ledger",
+    secondaryLabel: "Audit Ledger",
     secondaryView: "audit",
-    icon: RotateCcw,
+    icon: Inbox,
   },
   {
     step: 5,
-    title: "Import CSV/Zendesk Batches & Push Webhooks",
+    title: "Measure Real Operational KPIs & Test Isolated Safety Sandbox",
     description:
-      "Upload CSV exports or Zendesk/Intercom JSON ticket dumps in bulk, download blameless SEV Post-Mortems (.md) and Linear tickets, and dispatch SSRF-guarded HMAC-signed alerts to Slack, PagerDuty, or Linear.",
-    actionLabel: "Import Ticket Batch",
-    targetView: "import",
-    secondaryLabel: "Configure Webhooks",
-    secondaryView: "integrations",
-    icon: Webhook,
+      "Track real measured AHT, acceptance rate, reopen/rework rates, and blocked unsafe actions from /api/outcomes — or switch to the Isolated Safety & Rollback Simulation tab to test adversarial guardrails without polluting live tickets.",
+    actionLabel: "Open Safety Sandbox",
+    targetView: "simulation",
+    secondaryLabel: "View Architecture",
+    secondaryView: "architecture",
+    icon: RotateCcw,
   },
 ];
 
@@ -503,64 +503,83 @@ export function HowToUseView({
             </div>
           </form>
 
-          {/* Right: 3 Instant Incident Cards */}
+          {/* Right: Control Room Operational Launch Cards (Zero Fake Tickets Loaded) */}
           <div className="space-y-2.5 lg:col-span-7">
             <div className="flex items-center justify-between">
               <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-300">
-                Or Launch 1 of 3 Instant Live Incidents
+                Operational Control Room Actions
               </span>
-              <span className="font-mono text-[10px] text-slate-500">
-                1 click → live 6-tool swarm + 5-layer verdict
+              <span className="font-mono text-[10px] text-emerald-400">
+                STRICT EMPTY WORKSPACE · ZERO FAKE TICKETS
               </span>
             </div>
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              {instantCards.map((preset) => {
-                const style = presetAccent(preset.badgeTone);
-                const busy = launchingId === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    disabled={isRunning}
-                    onClick={() => void handleLaunchPreset(preset.id)}
-                    className={`group flex flex-col justify-between rounded-lg border border-slate-800/90 bg-[#070C10] p-3.5 text-left transition ${style.card} hover:bg-[#0F171F] disabled:opacity-55`}
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span
-                          className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${style.badge}`}
-                        >
-                          {preset.badge}
-                        </span>
-                        <span className="font-mono text-[9px] text-slate-500">
-                          {preset.input.orderId}
-                        </span>
-                      </div>
+              <button
+                type="button"
+                onClick={() => onNavigate("integrations")}
+                className="group flex flex-col justify-between rounded-lg border border-slate-800/90 bg-[#070C10] p-3.5 text-left transition hover:border-emerald-500/45 hover:bg-[#0F171F]"
+              >
+                <div className="space-y-2">
+                  <span className="inline-block rounded border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-emerald-400">
+                    STEP 1 · CONNECT
+                  </span>
+                  <h3 className="font-display text-xs font-bold leading-snug text-slate-100">
+                    Connect Helpdesk Connectors
+                  </h3>
+                  <p className="text-[11px] leading-relaxed text-slate-400">
+                    Configure Zendesk, Freshdesk, Intercom, or PagerDuty with encrypted least-privilege non-financial scopes.
+                  </p>
+                </div>
+                <div className="mt-3 flex items-center justify-between border-t border-slate-800/80 pt-2 font-mono text-[10px] font-semibold text-emerald-400">
+                  <span>Open Connectors</span>
+                  <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                </div>
+              </button>
 
-                      <h3 className="font-display text-xs font-bold leading-snug text-slate-100">
-                        {preset.shortLabel}
-                      </h3>
+              <button
+                type="button"
+                onClick={() => onNavigate("shadow")}
+                className="group flex flex-col justify-between rounded-lg border border-slate-800/90 bg-[#070C10] p-3.5 text-left transition hover:border-cyan-500/45 hover:bg-[#0F171F]"
+              >
+                <div className="space-y-2">
+                  <span className="inline-block rounded border border-cyan-500/35 bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-cyan-300">
+                    STEP 2 · SHADOW MODE
+                  </span>
+                  <h3 className="font-display text-xs font-bold leading-snug text-slate-100">
+                    Read-Only Shadow Report
+                  </h3>
+                  <p className="text-[11px] leading-relaxed text-slate-400">
+                    Evaluate EN/Hindi/Hinglish/regional tickets with 0 external mutations and counterfactual policy &amp; PII findings.
+                  </p>
+                </div>
+                <div className="mt-3 flex items-center justify-between border-t border-slate-800/80 pt-2 font-mono text-[10px] font-semibold text-cyan-300">
+                  <span>Launch Shadow Mode</span>
+                  <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                </div>
+              </button>
 
-                      <p className="text-[11px] leading-relaxed text-slate-400">
-                        {preset.shortDesc}
-                      </p>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between border-t border-slate-800/80 pt-2 font-mono text-[10px] font-semibold text-emerald-400">
-                      <span className="inline-flex items-center gap-1">
-                        {busy ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                        ) : (
-                          <Play className="h-3 w-3 fill-current" />
-                        )}
-                        {busy ? "Triaging..." : "Launch Triage"}
-                      </span>
-                      <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
-                    </div>
-                  </button>
-                );
-              })}
+              <button
+                type="button"
+                onClick={() => onNavigate("simulation")}
+                className="group flex flex-col justify-between rounded-lg border border-amber-500/30 bg-amber-500/5 p-3.5 text-left transition hover:border-amber-500/50 hover:bg-amber-500/10"
+              >
+                <div className="space-y-2">
+                  <span className="inline-block rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-amber-300">
+                    ISOLATED SANDBOX
+                  </span>
+                  <h3 className="font-display text-xs font-bold leading-snug text-slate-100">
+                    Safety &amp; Rollback Simulation
+                  </h3>
+                  <p className="text-[11px] leading-relaxed text-slate-400">
+                    Test synthetic injection, duplicate-refund, and rollback drills in an isolated sandbox — never pollutes live inbox.
+                  </p>
+                </div>
+                <div className="mt-3 flex items-center justify-between border-t border-amber-500/20 pt-2 font-mono text-[10px] font-semibold text-amber-300">
+                  <span>Open Sandbox</span>
+                  <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                </div>
+              </button>
             </div>
           </div>
         </div>
@@ -822,12 +841,13 @@ export function HowToUseView({
               <div className="rounded-md border border-slate-800/90 bg-[#070C10] p-3">
                 <div className="flex items-center gap-1.5 font-semibold text-slate-100">
                   <CheckCircle2 className="h-3.5 w-3.5 text-cyan-400" />
-                  <span>Live LLM BYOK (Gemini · OpenAI · Claude)</span>
+                  <span>Google Gemini via OpenRouter (Google-Only)</span>
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-                  Bring your own key in Settings (session memory only, never saved to disk) for live
-                  root-cause synthesis and tailored replies — all 5 safety guardrails still execute
-                  deterministically on the backend.
+                  Every optional live synthesis call routes exclusively through{" "}
+                  <code className="text-cyan-300">google/*</code> models on{" "}
+                  <code className="text-cyan-300">google-vertex / google-ai-studio</code> via{" "}
+                  <code className="text-cyan-300">OPENROUTER_API_KEY</code> — falling back 100% deterministically when unconfigured.
                 </p>
               </div>
             </div>
@@ -840,7 +860,10 @@ export function HowToUseView({
         </div>
       </section>
 
-      <BusinessImpactCard />
+      <BusinessImpactCard
+        liveTicketCount={tickets.length}
+        preventedUnsafeCount={tickets.filter((t) => t.status === "BLOCKED_SAFE").length}
+      />
     </div>
   );
 }

@@ -122,7 +122,7 @@ export interface IncidentInput {
   orderId?: string;
   paymentId?: string;
   message: string;
-  channel?: "intercom" | "zendesk" | "email" | "slack" | "pagerduty";
+  channel?: "intercom" | "zendesk" | "freshdesk" | "email" | "slack" | "pagerduty";
 }
 
 export interface AgentConfig {

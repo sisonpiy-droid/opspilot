@@ -1,7 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { resolvePrincipal } from '@/lib/platform/auth';
-import { createControlPlaneRun, listControlPlaneRuns } from '@/lib/platform/controlPlane';
+import '@/lib/agent/v3Handlers';
+import { assertRole, resolvePrincipal } from '@/lib/platform/auth';
+import {
+  createControlPlaneRun,
+  listControlPlaneRuns,
+  type CustomStepSpec,
+} from '@/lib/platform/controlPlane';
+import { verifySameOriginRequest } from '@/lib/platform/crypto';
 import type { AgentRunRecord, LoopType, RunTrigger } from '@/lib/platform/types';
+
+export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
   const principal = await resolvePrincipal(req);
@@ -15,7 +23,21 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const originCheck = verifySameOriginRequest(req);
+  if (!originCheck.ok) {
+    return NextResponse.json({ error: originCheck.reason }, { status: 403 });
+  }
+
   const principal = await resolvePrincipal(req);
+  try {
+    assertRole(principal, 'analyst');
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Unauthorized' },
+      { status: principal.authenticated ? 403 : 401 }
+    );
+  }
+
   let body: {
     workflowType?: string;
     loopType?: LoopType;
@@ -27,8 +49,8 @@ export async function POST(req: NextRequest) {
     approvalRequired?: boolean;
     approvalReason?: string;
     inputRefs?: Record<string, unknown>;
-    executeDetached?: boolean;
-    simulateFailureOnce?: boolean;
+    customSteps?: CustomStepSpec[];
+    queueOnly?: boolean;
   };
   try {
     body = (await req.json()) as typeof body;
@@ -48,8 +70,8 @@ export async function POST(req: NextRequest) {
       approvalRequired: body.approvalRequired,
       approvalReason: body.approvalReason,
       inputRefs: body.inputRefs,
-      executeDetached: body.executeDetached,
-      simulateFailureOnce: body.simulateFailureOnce,
+      customSteps: body.customSteps,
+      queueOnly: body.queueOnly,
     });
     return NextResponse.json(res, { status: res.deduplicated ? 200 : 201 });
   } catch (err) {

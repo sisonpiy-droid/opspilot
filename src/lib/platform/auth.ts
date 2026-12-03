@@ -1,8 +1,9 @@
-// Project Ascension — Server-Side Authentication, Session Cookies, Multi-Org & RBAC
+// Project Ascension V3 — Hardened Server-Side Auth, Sessions, Multi-Tenant Isolation & RBAC
 
 import crypto from 'node:crypto';
 import type { NextRequest, NextResponse } from 'next/server';
 import { APP_PLATFORM_CONFIG } from './appConfig';
+import { isAuthorizedSchedulerRequest } from './crypto';
 import {
   appendAuditLog,
   hasRoleAtLeast,
@@ -13,7 +14,7 @@ import {
 } from './store';
 import type { OrgRole, RequestPrincipal } from './types';
 
-const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 
 export function getSessionCookieName(): string {
@@ -88,6 +89,30 @@ function parseCookieFromHeader(cookieHeader: string | null, name: string): strin
 
 export async function resolvePrincipal(req?: NextRequest | Request): Promise<RequestPrincipal> {
   const state = await loadPlatformState();
+
+  if (req && isAuthorizedSchedulerRequest(req)) {
+    const guestOrgId = `org_guest_${APP_PLATFORM_CONFIG.appSlug}`;
+    const targetOrg = state.organisations[0];
+    return {
+      authenticated: true,
+      authMode: 'scheduler-token',
+      userId: 'system_scheduler',
+      email: 'scheduler@internal.local',
+      displayName: 'Authenticated Scheduler',
+      orgId: targetOrg?.id ?? guestOrgId,
+      orgName: targetOrg?.name ?? APP_PLATFORM_CONFIG.appName,
+      orgSlug: targetOrg?.slug ?? `${APP_PLATFORM_CONFIG.appSlug}-onboarding`,
+      role: 'admin',
+      restrictedRoomIds: [],
+      availableOrgs: state.organisations.map((o) => ({
+        id: o.id,
+        name: o.name,
+        slug: o.slug,
+        role: 'admin' as OrgRole,
+      })),
+    };
+  }
+
   const cookieName = getSessionCookieName();
   let cookieVal: string | null = null;
 
@@ -133,6 +158,7 @@ export async function resolvePrincipal(req?: NextRequest | Request): Promise<Req
             orgSlug: org.slug,
             role: membership.role,
             restrictedRoomIds: membership.restrictedRoomIds,
+            csrfToken: session.csrfToken,
             availableOrgs,
           };
         }
@@ -140,37 +166,35 @@ export async function resolvePrincipal(req?: NextRequest | Request): Promise<Req
     }
   }
 
-  // Scoped default demo workspace principal (zero friction on first visit, strictly scoped to default org)
-  const defaultOrg =
-    state.organisations.find((o) => o.id === APP_PLATFORM_CONFIG.defaultOrgId) ??
-    state.organisations[0];
-  const defaultAdmin =
-    state.users.find((u) => u.email === APP_PLATFORM_CONFIG.defaultAdminEmail) ??
-    state.users[0];
-  const defaultMembership = state.memberships.find(
-    (m) => m.orgId === defaultOrg.id && m.userId === defaultAdmin.id
-  );
+  const guestOrgId = `org_guest_${APP_PLATFORM_CONFIG.appSlug}`;
+  const guestOrg = state.organisations.find((o) => o.id === guestOrgId);
 
   return {
     authenticated: false,
-    authMode: 'workspace-guest',
-    userId: defaultAdmin.id,
-    email: defaultAdmin.email,
-    displayName: `${defaultAdmin.displayName} (Workspace Preview)`,
-    orgId: defaultOrg.id,
-    orgName: defaultOrg.name,
-    orgSlug: defaultOrg.slug,
-    role: defaultMembership?.role ?? 'partner',
-    restrictedRoomIds: defaultMembership?.restrictedRoomIds ?? ['room_ic_confidential'],
-    availableOrgs: [
-      {
-        id: defaultOrg.id,
-        name: defaultOrg.name,
-        slug: defaultOrg.slug,
-        role: defaultMembership?.role ?? 'partner',
-      },
-    ],
+    authMode: 'anonymous-guest',
+    userId: 'usr_anonymous_guest',
+    email: 'guest@unauthenticated.local',
+    displayName: 'Guest (Sign in to create a private workspace)',
+    orgId: guestOrg?.id ?? guestOrgId,
+    orgName: guestOrg?.name ?? `${APP_PLATFORM_CONFIG.appName} — Getting Started`,
+    orgSlug: guestOrg?.slug ?? `${APP_PLATFORM_CONFIG.appSlug}-onboarding`,
+    role: 'viewer',
+    restrictedRoomIds: [],
+    availableOrgs: [],
   };
+}
+
+export function assertAuthenticated(principal: RequestPrincipal): void {
+  if (!principal.authenticated) {
+    throw new Error('UNAUTHORIZED: Sign in or create a workspace account to perform this action.');
+  }
+}
+
+export function assertRole(principal: RequestPrincipal, minimum: OrgRole): void {
+  assertAuthenticated(principal);
+  if (!hasRoleAtLeast(principal.role, minimum)) {
+    throw new Error(`FORBIDDEN: Requires at least "${minimum}" role (current: "${principal.role}").`);
+  }
 }
 
 export async function registerUserAndOrg(input: {
@@ -195,11 +219,12 @@ export async function registerUserAndOrg(input: {
     const now = new Date().toISOString();
     const userId = `usr_${crypto.randomBytes(6).toString('hex')}`;
     const orgId = `org_${crypto.randomBytes(6).toString('hex')}`;
-    const baseSlug = orgName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 32) || 'workspace';
+    const baseSlug =
+      orgName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 32) || 'workspace';
     const slug = `${baseSlug}-${crypto.randomBytes(2).toString('hex')}`;
     const cred = hashPassword(input.password);
 
@@ -231,14 +256,14 @@ export async function registerUserAndOrg(input: {
       joinedAt: now,
     });
 
-    state.domainData[orgId] = {};
-
     const rawToken = crypto.randomBytes(32).toString('hex');
+    const csrfToken = crypto.randomBytes(16).toString('hex');
     state.sessions.push({
       id: `ses_${crypto.randomBytes(6).toString('hex')}`,
       userId,
       orgId,
       tokenHash: hashToken(rawToken),
+      csrfToken,
       expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
       createdAt: now,
     });
@@ -266,6 +291,7 @@ export async function registerUserAndOrg(input: {
         orgSlug: slug,
         role: 'admin',
         restrictedRoomIds: ['room_ic_confidential', 'room_board_sensitive'],
+        csrfToken,
         availableOrgs: [{ id: orgId, name: orgName, slug, role: 'admin' }],
       },
     };
@@ -297,12 +323,14 @@ export async function loginWithPassword(input: {
     if (!org) throw new Error('Organisation not found.');
 
     const rawToken = crypto.randomBytes(32).toString('hex');
+    const csrfToken = crypto.randomBytes(16).toString('hex');
     const now = new Date().toISOString();
     state.sessions.push({
       id: `ses_${crypto.randomBytes(6).toString('hex')}`,
       userId: user.id,
       orgId: org.id,
       tokenHash: hashToken(rawToken),
+      csrfToken,
       expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
       createdAt: now,
     });
@@ -336,6 +364,7 @@ export async function loginWithPassword(input: {
         orgSlug: org.slug,
         role: membership.role,
         restrictedRoomIds: membership.restrictedRoomIds,
+        csrfToken,
         availableOrgs,
       },
     };
@@ -362,18 +391,22 @@ export async function inviteOrgMember(
     restrictedRoomIds?: string[];
     temporaryPassword?: string;
   }
-): Promise<{ userId: string; email: string; role: OrgRole; orgId: string }> {
-  if (!hasRoleAtLeast(principal.role, 'partner')) {
-    throw new Error('FORBIDDEN: Only Admin or Partner roles can invite team members.');
-  }
+): Promise<{ userId: string; email: string; role: OrgRole; orgId: string; temporaryPasswordIssued?: string }> {
+  assertRole(principal, 'partner');
   const email = input.email.trim().toLowerCase();
   if (!email || !email.includes('@')) throw new Error('Valid email required.');
 
   return mutatePlatformState((state) => {
     const now = new Date().toISOString();
     let user = state.users.find((u) => u.email === email);
+    let generatedTemp: string | undefined;
     if (!user) {
-      const cred = hashPassword(input.temporaryPassword || 'AscensionInvite#2026');
+      const secretPass =
+        input.temporaryPassword && input.temporaryPassword.length >= 8
+          ? input.temporaryPassword
+          : `Asc-${crypto.randomBytes(12).toString('base64url')}`;
+      generatedTemp = input.temporaryPassword ? undefined : secretPass;
+      const cred = hashPassword(secretPass);
       user = {
         id: `usr_${crypto.randomBytes(6).toString('hex')}`,
         email,
@@ -412,7 +445,13 @@ export async function inviteOrgMember(
       details: { email, role: input.role, restrictedRoomIds: input.restrictedRoomIds ?? [] },
     });
 
-    return { userId: user.id, email: user.email, role: input.role, orgId: principal.orgId };
+    return {
+      userId: user.id,
+      email: user.email,
+      role: input.role,
+      orgId: principal.orgId,
+      temporaryPasswordIssued: generatedTemp,
+    };
   });
 }
 
@@ -421,6 +460,7 @@ export async function switchActiveOrg(
   principal: RequestPrincipal,
   targetOrgId: string
 ): Promise<{ principal: RequestPrincipal; signedToken: string }> {
+  assertAuthenticated(principal);
   return mutatePlatformState((state) => {
     const membership = state.memberships.find(
       (m) => m.userId === principal.userId && m.orgId === targetOrgId
@@ -433,12 +473,14 @@ export async function switchActiveOrg(
     if (!org || !user) throw new Error('Organisation or user not found.');
 
     const rawToken = crypto.randomBytes(32).toString('hex');
+    const csrfToken = crypto.randomBytes(16).toString('hex');
     const now = new Date().toISOString();
     state.sessions.push({
       id: `ses_${crypto.randomBytes(6).toString('hex')}`,
       userId: user.id,
       orgId: org.id,
       tokenHash: hashToken(rawToken),
+      csrfToken,
       expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
       createdAt: now,
     });
@@ -451,7 +493,6 @@ export async function switchActiveOrg(
       })
       .filter((x): x is { id: string; name: string; slug: string; role: OrgRole } => Boolean(x));
 
-    // Prune old token if present
     const oldCookie = req.cookies.get(getSessionCookieName())?.value;
     if (oldCookie) {
       const oldRaw = verifySignedToken(oldCookie);
@@ -484,6 +525,7 @@ export async function switchActiveOrg(
         orgSlug: org.slug,
         role: membership.role,
         restrictedRoomIds: membership.restrictedRoomIds,
+        csrfToken,
         availableOrgs,
       },
     };

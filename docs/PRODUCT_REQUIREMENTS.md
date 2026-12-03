@@ -1,24 +1,37 @@
-# OpsPilot — Product Requirements Document (PRD)
+# OpsPilot V3 — Product Requirements Document (PRD)
 
-**Date:** 2026-12-02
+**Date:** 2026-12-03  
+**Release:** Project Ascension V3 (`opspilot` v3.0.0)  
+**Verification Basis:** `npx tsc --noEmit` (EXIT 0), `npm test` (42/42 PASS), `npm run build` (Next.js 15.5.29, EXIT 0, 27 routes)
 
-## Functional Requirements & Verification Matrix
-| Feature | Business Problem | Impl Status | Backend | Frontend | Integration | Agent Workflow | Test Status | Dependencies | Known Limitations |
-|---|---|---|---|---|---|---|---|---|---|
-| 5-Layer Deterministic Safety Guardrails | Block prompt injection, duplicate refunds, PII leaks, and sub-cap velocity fraud | Implemented | POST /api/triage & /api/approve | Incident Inbox, Detail & Policy Engine | Custom org regex PII & injection rules | Loop D + Loop G | Unit #1-18 + V3 28/28 PASS | None | Payment execution gateways intentionally excluded per mandate (reasoning + HITL only) |
-| 4 Configurable Safe Deployment Modes | Let ops leaders roll out safely from Observation -> Recommendation -> Human-Approved -> Authorised Low-Risk | Implemented | GET/POST /api/prevention + /api/triage | PreventionCenterView (Mode Switcher) | Server-enforced per org with stricter-wins conflict resolution | Loop C + Loop D | Unit A6 + ASC-04/05/06/07 PASS | None | None |
-| Systemic Root-Cause Clustering & Prevention Engine | Fix recurring operational failures instead of manually closing symptom tickets | Implemented | GET/POST/PATCH /api/prevention | PreventionCenterView (Clusters tab) | Deduplicates repeat ticket IDs & verifies post-fix recurrence | Loop F + Loop E | Unit A6 + ASC-01/02/08/10 PASS | None | Live Zendesk/PagerDuty auto-ingestion requires customer API tokens |
-| Org SOP Knowledge Base & Multilingual Dual Drafts | Cite exact SOP sections and handle English, Hindi/Hinglish, and Spanish tickets safely | Implemented | GET/POST /api/prevention | PreventionCenterView (SOP & Multilingual tabs) | Persisted per org + PII redaction before drafting | Loop A (Policy Retrieval) | Unit A7 + ASC-11 PASS | None | Additional languages beyond EN/HI-Latn/ES require LLM/translation connector |
-| Multi-Tenant Auth, RBAC, Control Plane & Assistant | Isolate tenant incident queues, SOPs, and approval authorities | Implemented | /api/{auth,org,control-plane,memory,evidence,assistant} | AscensionPlatformDock | HttpOnly HMAC cookies + PostgreSQL schema | Loops A–G | Unit A1-A5 + ASC-12 PASS | Set DATABASE_URL & AUTH_SECRET in prod | SSO/SAML not yet wired |
+## 1. Product Scope & Non-Negotiable Boundaries
+OpsPilot V3 is a multi-tenant autonomous support and incident operations control layer for support, trust & safety, and SRE teams.
 
+- **Permanent Non-Financial Execution Scope:** Real payment, refund, payout, SLA credit disbursement, or wire execution is **permanently prohibited** by immutable code and policy invariants (`IMMUTABLE_RESTRICTED_ACTIONS` in `src/lib/agent/policyEngine.ts`, `paymentExecutionPermitted: false` across `/api/health` and `/api/connectors`). OpsPilot V3 performs incident analysis, risk flagging, counterfactual drafting, human approval gating, and permitted non-financial helpdesk actions only (`add_internal_note`, `apply_tags`, `update_status`, `assign_incident`, `link_root_cause_cluster`).
+- **Strict Empty-Workspace Integrity:** Newly created and disconnected tenant workspaces start with `0` tickets, `0` entities, `0` evidence records, `0` memories, `0` outcomes, `DEFAULT_WEBHOOK_TARGETS = []`, and `unconnected` connectors. Synthetic scenarios (`ISOLATED_SAFETY_SIMULATION_SCENARIOS` in `src/lib/agent/presets.ts`) are quarantined in the Isolated Safety & Rollback Simulation sandbox and never enter live inboxes.
+- **Verbatim Customer Text Preservation:** Every multilingual intake, shadow evaluation, triage run, and inbound webhook preserves `originalTextVerbatim` unaltered alongside normalized English triage intent.
 
-## Progressive Disclosure UX Requirements (Implemented)
-1. **Executive Layer (`executive`):** Verdicts, key risks, discrepancy banners, and high-level impact KPIs.
-2. **Operator Layer (`operator`):** Full editing, document intake, comparison matrices, hypothesis/experiment/prevention management, and team collaboration.
-3. **Advanced Intelligence Layer (`advanced`):** Agent Control Plane runs, OpenTelemetry spans, 4-layer memory graph search, evidence integrity audits, and unseen evaluation diagnostics.
+## 2. Functional Requirements & Verification Matrix
+| Capability | Business Problem | Status | Backend Route(s) & Core Module(s) | UI Surface | Verification | External Dependencies / Blockers |
+|---|---|---|---|---|---|---|
+| First-Class Read-Only Shadow Mode | Prove operational accuracy & risk detection before enabling any external action | Implemented | `GET/POST /api/shadow-mode`, `src/lib/agent/shadowMode.ts` | `ShadowModeView.tsx` | Test `V3-6`, `V3-7` PASS (`externalMutationsExecuted === 0`) | None for local/imported tickets |
+| Configurable Per-Tenant Policy Engine | Enforce org-specific SLAs, escalation queues, PII rules, review thresholds & non-financial allowlists | Implemented | `GET/PUT/POST /api/policies`, `src/lib/agent/policyEngine.ts` | `PolicyEngineView.tsx` | Test `V3-4` PASS (blocks `execute_refund`, persists to `domain_records`) | None (3 optional templates require explicit admin adoption) |
+| Multilingual Ticket Intelligence (8 Languages) | Triage EN, Hindi (Devanagari), Hinglish, Marathi, Tamil, Telugu, Bengali & Spanish without distorting meaning | Implemented | `src/lib/agent/multilingual.ts`, `POST /api/triage`, `POST /api/tickets` | `IncidentInboxView.tsx`, `ShadowModeView.tsx` | Tests `V3-2`, `A7`, `ASC-11` PASS | Live Google LLM enrichment blocked by OpenRouter HTTP 401; deterministic engine runs 100% locally |
+| 5-Layer Deterministic Safety Guardrails | Block prompt injection (EN + Indic scripts), duplicate refunds, high-value/blast-radius risk, PII leakage, and 30d velocity fraud | Implemented | `src/lib/agent/guardrails.ts`, `src/lib/agent/engine.ts`, `POST /api/triage`, `POST /api/approve` | `IncidentDetailView.tsx`, `SafetySimulationView.tsx` | Tests `#1–18`, `V3-3`, `V3-8` PASS; `eval-results.json` 28/28 (100%) | Financial execution permanently disabled in live mode; rollback drills run in isolated sandbox |
+| Two-Way Least-Privilege Helpdesk Connectors | Ingest live tickets and execute approved non-financial actions with verified delivery receipts | Implemented (Credential-Blocked for Live Sync) | `GET/POST /api/connectors`, `POST /api/connectors/webhook/[provider]`, `src/lib/agent/helpdeskConnectors.ts` | `IntegrationsView.tsx` | Test `V3-5` PASS (HMAC + replay dedup + honest `unconnected` failure) | Requires customer Zendesk / Freshdesk / Intercom / PagerDuty credentials & webhook secrets |
+| Systemic Root-Cause Clustering & 4 Deployment Modes | Cluster recurring incidents, enforce `observation`/`recommendation`/`human_approved`/`authorised_low_risk`, and verify post-fix recurrence drop | Implemented | `GET/POST/PATCH /api/prevention`, `src/lib/agent/preventionEngine.ts` | `PreventionCenterView.tsx` | Tests `A6`, `A7`, `A8`, `ASC-01–10` PASS | Live connector ingestion requires customer helpdesk tokens |
+| Live Tenant Ticket Intake & Batch Importer | Import CSV / Zendesk / Intercom JSON or manual tickets into tenant-isolated queue | Implemented | `GET/POST/DELETE /api/tickets`, `src/lib/agent/importer.ts` | `TicketImportView.tsx`, `IncidentInboxView.tsx` | Tests `#15`, `V3-1`, `V3-6` PASS | None |
+| Real Executable Control Plane & Durable Worker | Execute 5 `ops.*` + 6 `core.*` handlers with worker leases, step checkpoints, approvals, and DLQ recovery | Implemented | `/api/control-plane/runs*`, `/api/worker/tick`, `src/lib/agent/v3Handlers.ts`, `src/lib/platform/controlPlane.ts`, `scripts/worker.mjs` | `AscensionPlatformDock.tsx` | Tests `A3`, `2.1–2.3`, `V3-7` PASS | Managed PostgreSQL `DATABASE_URL` required for multi-instance durable production |
+| Multi-Tenant Auth, RBAC, Memory, Evidence & Monitoring | Isolate org data, enforce restricted rooms, audit claim integrity, and track external URL changes | Implemented | `/api/auth/*`, `/api/org`, `/api/memory`, `/api/evidence`, `/api/outcomes`, `/api/monitor/tick`, `/api/assistant`, `/api/integrations` | `AscensionPlatformDock.tsx` | Tests `A1–A5`, `2.4–2.6`, `3.0`, `ASC-12` PASS | Provisioned PostgreSQL `DATABASE_URL`, `AUTH_SECRET`, `CREDENTIAL_ENCRYPTION_KEY`, `CRON_SECRET` for prod |
 
-## Non-Functional Requirements
-- **Strict Tenant Isolation:** Every API route resolves `principal.orgId` server-side and filters all reads/writes/searches strictly by `orgId` and `restrictedRoomIds`.
-- **Bounded Execution:** Every agentic loop enforces `maxIterations`, `maxElapsedMs`, `maxToolCalls`, and `idempotencyKey` deduplication.
-- **Deterministic Math:** Zero reliance on LLMs as sole calculators for financial, unit-economics, or operational KPIs.
-- **Graceful Honesty:** Missing credentials or upstream HTTP failures surface transparent notices; live data is never replaced silently with fabricated values.
+## 3. Progressive Disclosure UX Requirements
+`OpsPilotWorkspace.tsx` + `AscensionPlatformDock.tsx` implement 12 domain workspace views (`guide`, `inbox`, `shadow`, `import`, `prevention`, `policies`, `audit`, `integrations`, `simulation`, `evals`, `architecture`, `settings`) paired with 3 UX layers (`UxLayer` in `src/lib/platform/types.ts`):
+1. **Executive (`executive`):** Top-level risk summaries, Shadow Mode counterfactual findings, deployment mode posture, and verified vs. estimated outcome separation.
+2. **Operator (`operator`):** Ticket intake, policy authoring, SOP CRUD, root-cause cluster management, connector configuration, and HITL approvals.
+3. **Advanced (`advanced`):** Control Plane run DAGs, OpenTelemetry span waterfalls, 4-layer memory search, evidence integrity audits, and ablation diagnostics.
+
+## 4. Non-Functional Requirements
+- **Strict Tenant & Room Isolation:** All reads, writes, searches, and exports resolve `principal.orgId` server-side (`resolvePrincipal`) and enforce `restrictedRoomIds` ACLs.
+- **Zero Fabricated Telemetry or Claims:** Deterministic steps emit `null` token/cost fields (`telemetrySource: 'deterministic_local'`), zero-evidence runs report `0%` evidence coverage, and tickets are never marked `RESOLVED_CONFIRMED` without external HTTP 2xx receipt confirmation.
+- **Google-Only LLM Policy:** Live reasoning routes strictly through OpenRouter to `google/*` models pinned to `google-vertex` / `google-ai-studio` (`allow_fallbacks: false`), falling back transparently to deterministic local execution on auth or network failure.
+- **Normalized Relational Persistence:** 19 normalized operational tables (+ `ascension_schema_migrations`) in `db/migrations/0002_ascension_v3_normalized.sql`, with fail-closed `ASCENSION_STRICT_DB=1` guard for production deployments.
