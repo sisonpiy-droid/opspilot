@@ -82,27 +82,26 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-6">
+    <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/15 pb-4">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#242934] pb-4">
         <div>
-          <h1 className="font-display text-lg font-bold tracking-tight text-slate-100">
+          <h1 className="text-[19px] font-semibold tracking-[-0.015em] text-[#F3F4F6]">
             Import &amp; Create Support Tickets
           </h1>
-          <p className="mt-1 text-xs text-slate-400">
-            Ingest real Zendesk JSON, Intercom exports, RFC-4180 CSV batches, or file a manual
-            incident directly into the operations queue.
+          <p className="mt-1 text-xs text-[#A1A8B3]">
+            Ingest Zendesk JSON, Intercom exports, RFC-4180 CSV batches, or file a manual incident directly into the queue.
           </p>
         </div>
 
-        <div className="flex rounded-md border border-slate-800/90 bg-[#0B1116] p-0.5">
+        <div className="flex rounded-[4px] border border-[#242934] bg-[#090B0E] p-0.5">
           <button
             type="button"
             onClick={() => setMode("bulk")}
-            className={`rounded px-3 py-1.5 text-xs font-medium transition ${
+            className={`rounded-[3px] px-3 py-1.5 text-xs font-medium transition-colors ${
               mode === "bulk"
-                ? "border border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
-                : "border border-transparent text-slate-400 hover:text-slate-200"
+                ? "bg-[#2563EB] text-white"
+                : "text-[#A1A8B3] hover:text-[#F3F4F6]"
             }`}
           >
             Bulk CSV / JSON Import
@@ -110,10 +109,10 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
           <button
             type="button"
             onClick={() => setMode("single")}
-            className={`rounded px-3 py-1.5 text-xs font-medium transition ${
+            className={`rounded-[3px] px-3 py-1.5 text-xs font-medium transition-colors ${
               mode === "single"
-                ? "border border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
-                : "border border-transparent text-slate-400 hover:text-slate-200"
+                ? "bg-[#2563EB] text-white"
+                : "text-[#A1A8B3] hover:text-[#F3F4F6]"
             }`}
           >
             New Single Ticket
@@ -122,13 +121,13 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
       </div>
 
       {mode === "bulk" ? (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {/* Upload / Sample Controls */}
-          <div className="tactical-card rounded-lg p-5">
+          <div className="rounded-[6px] border border-[#242934] bg-[#13161C] p-4 sm:p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <FileSpreadsheet className="h-4 w-4 text-emerald-400" />
-                <span className="font-display text-sm font-semibold text-slate-100">
+                <FileSpreadsheet className="h-4 w-4 text-[#60A5FA]" />
+                <span className="text-sm font-semibold text-[#F3F4F6]">
                   Paste CSV / Zendesk / Intercom JSON or Upload File
                 </span>
               </div>
@@ -136,14 +135,14 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
                 <button
                   type="button"
                   onClick={() => setRawPayload(SAMPLE_ZENDESK_JSON)}
-                  className="rounded-md border border-slate-800/90 bg-[#070C10] px-2.5 py-1 font-mono text-[11px] text-slate-300 transition hover:border-emerald-500/35 hover:bg-[#101820]"
+                  className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-2.5 py-1 font-mono text-[11px] text-[#A1A8B3] transition-colors hover:border-[#323946] hover:bg-[#1A1F28] hover:text-[#F3F4F6]"
                 >
                   Insert Format Example (JSON)
                 </button>
                 <button
                   type="button"
                   onClick={() => setRawPayload(SAMPLE_SUPPORT_CSV)}
-                  className="rounded-md border border-slate-800/90 bg-[#070C10] px-2.5 py-1 font-mono text-[11px] text-slate-300 transition hover:border-emerald-500/35 hover:bg-[#101820]"
+                  className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-2.5 py-1 font-mono text-[11px] text-[#A1A8B3] transition-colors hover:border-[#323946] hover:bg-[#1A1F28] hover:text-[#F3F4F6]"
                 >
                   Insert Format Example (CSV)
                 </button>
@@ -157,9 +156,9 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-800/90 bg-[#070C10] px-2.5 py-1 text-xs font-medium text-slate-100 transition hover:border-emerald-500/35 hover:bg-[#101820]"
+                  className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#323946] bg-[#1A1F28] px-2.5 py-1 text-xs font-medium text-[#F3F4F6] transition-colors hover:border-[#60A5FA]"
                 >
-                  <FileUp className="h-3.5 w-3.5 text-emerald-400" />
+                  <FileUp className="h-3.5 w-3.5 text-[#60A5FA]" />
                   Upload .csv / .json
                 </button>
               </div>
@@ -171,13 +170,13 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
               onChange={(e) => setRawPayload(e.target.value)}
               spellCheck={false}
               placeholder="Paste CSV with headers (title,customer_email,order_id,message) or Zendesk/Intercom JSON..."
-              className="w-full rounded-md border border-slate-800/90 bg-[#070C10] p-3 font-mono text-xs leading-relaxed text-slate-200 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+              className="w-full rounded-[4px] border border-[#242934] bg-[#090B0E] p-3 font-mono text-xs leading-relaxed text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
             />
 
             {/* Validation Status */}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               {parsedBulk.ok ? (
-                <div className="flex items-center gap-2 text-xs text-emerald-400">
+                <div className="flex items-center gap-2 text-xs text-[#4ADE80]">
                   <CheckCircle2 className="h-4 w-4" />
                   <span>
                     Detected <strong className="font-mono">{parsedBulk.result.format}</strong> ·{" "}
@@ -186,7 +185,7 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
                   </span>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 text-xs text-rose-400">
+                <div className="flex items-center gap-2 text-xs text-[#F87171]">
                   <AlertCircle className="h-4 w-4" />
                   <span>{parsedBulk.error}</span>
                 </div>
@@ -204,7 +203,7 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
                       false
                     );
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-800/90 bg-[#101820] px-3.5 py-2 text-xs font-medium text-slate-100 transition hover:border-emerald-500/35 hover:bg-[#15202B] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#323946] bg-[#1A1F28] px-3.5 py-1.5 text-xs font-medium text-[#F3F4F6] transition-colors hover:border-[#60A5FA] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add to Inbox Queue
@@ -220,7 +219,7 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
                       true
                     );
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#10B981] px-3.5 py-2 text-xs font-semibold text-[#05080B] transition hover:bg-[#34D399] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#2563EB] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
                   Import &amp; Batch Auto-Triage
@@ -231,14 +230,14 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
 
           {/* Parsed Preview Table */}
           {parsedBulk.ok && (
-            <div className="tactical-card rounded-lg p-4">
-              <div className="mb-2.5 font-mono text-xs font-medium uppercase tracking-wider text-slate-400">
+            <div className="rounded-[6px] border border-[#242934] bg-[#13161C] p-4">
+              <div className="mb-2.5 font-mono text-xs font-medium uppercase tracking-wider text-[#A1A8B3]">
                 Parsed Ticket Preview ({parsedBulk.result.tickets.length})
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-800/90 font-mono text-[10px] uppercase text-slate-500">
+                    <tr className="border-b border-[#242934] font-mono text-[10px] uppercase text-[#6E7685]">
                       <th className="py-2 pr-3">#</th>
                       <th className="py-2 pr-3">Channel</th>
                       <th className="py-2 pr-3">Title</th>
@@ -246,20 +245,20 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
                       <th className="py-2">Message Preview</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/70">
+                  <tbody className="divide-y divide-[#242934]">
                     {parsedBulk.result.tickets.map((t, idx) => (
-                      <tr key={idx} className="hover:bg-[#101820]/60">
-                        <td className="py-2.5 pr-3 font-mono text-slate-500">{idx + 1}</td>
+                      <tr key={idx} className="hover:bg-[#1A1F28]">
+                        <td className="py-2.5 pr-3 font-mono text-[#6E7685]">{idx + 1}</td>
                         <td className="py-2.5 pr-3">
-                          <span className="rounded border border-slate-800 bg-[#070C10] px-1.5 py-0.5 font-mono text-[10px] uppercase text-slate-200">
+                          <span className="rounded-[3px] border border-[#242934] bg-[#090B0E] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#F3F4F6]">
                             {t.channel ?? "intercom"}
                           </span>
                         </td>
-                        <td className="py-2.5 pr-3 font-medium text-slate-100">{t.title}</td>
-                        <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-400">
+                        <td className="py-2.5 pr-3 font-medium text-[#F3F4F6]">{t.title}</td>
+                        <td className="py-2.5 pr-3 font-mono text-[11px] text-[#A1A8B3]">
                           {t.customerEmail ?? "—"}
                         </td>
-                        <td className="max-w-md truncate py-2.5 text-slate-400">{t.message}</td>
+                        <td className="max-w-md truncate py-2.5 text-[#A1A8B3]">{t.message}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -269,10 +268,10 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
           )}
         </div>
       ) : (
-        <div className="tactical-card rounded-lg p-5">
+        <div className="rounded-[6px] border border-[#242934] bg-[#13161C] p-4 sm:p-5">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-200">
+              <label className="mb-1.5 block text-xs font-medium text-[#F3F4F6]">
                 Incident Title
               </label>
               <input
@@ -280,12 +279,12 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Duplicate UPI debit on ORD-88120"
-                className="w-full rounded-md border border-slate-800/90 bg-[#070C10] px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-200">
+              <label className="mb-1.5 block text-xs font-medium text-[#F3F4F6]">
                 Customer Email
               </label>
               <input
@@ -293,12 +292,12 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
                 value={customerEmail}
                 onChange={(e) => setCustomerEmail(e.target.value)}
                 placeholder="ops@company.com"
-                className="w-full rounded-md border border-slate-800/90 bg-[#070C10] px-3 py-2 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 font-mono text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-200">
+              <label className="mb-1.5 block text-xs font-medium text-[#F3F4F6]">
                 Order ID (optional)
               </label>
               <input
@@ -306,13 +305,13 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
                 value={orderId}
                 onChange={(e) => setOrderId(e.target.value)}
                 placeholder="ORD-88120"
-                className="w-full rounded-md border border-slate-800/90 bg-[#070C10] px-3 py-2 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 font-mono text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-200">
+                <label className="mb-1.5 block text-xs font-medium text-[#F3F4F6]">
                   Payment ID (optional)
                 </label>
                 <input
@@ -320,18 +319,18 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
                   value={paymentId}
                   onChange={(e) => setPaymentId(e.target.value)}
                   placeholder="PAY-UPI-9921"
-                  className="w-full rounded-md border border-slate-800/90 bg-[#070C10] px-3 py-2 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 font-mono text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-200">Channel</label>
+                <label className="mb-1.5 block text-xs font-medium text-[#F3F4F6]">Channel</label>
                 <select
                   value={channel}
                   onChange={(e) =>
                     setChannel(e.target.value as NonNullable<IncidentInput["channel"]>)
                   }
-                  className="w-full rounded-md border border-slate-800/90 bg-[#070C10] px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 text-xs text-[#F3F4F6] focus:border-[#323946] focus:outline-none"
                 >
                   <option value="intercom">Intercom</option>
                   <option value="zendesk">Zendesk</option>
@@ -344,7 +343,7 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
           </div>
 
           <div className="mt-4">
-            <label className="mb-1.5 block text-xs font-medium text-slate-200">
+            <label className="mb-1.5 block text-xs font-medium text-[#F3F4F6]">
               Customer Message / Escalation Payload
             </label>
             <textarea
@@ -352,7 +351,7 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Paste raw customer message, stack trace, or escalation text..."
-              className="w-full rounded-md border border-slate-800/90 bg-[#070C10] p-3 text-xs leading-relaxed text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+              className="w-full rounded-[4px] border border-[#242934] bg-[#090B0E] p-3 text-xs leading-relaxed text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
             />
           </div>
 
@@ -361,7 +360,7 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
               type="button"
               disabled={!message.trim()}
               onClick={() => handleSingleSubmit(false)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-800/90 bg-[#101820] px-3.5 py-2 text-xs font-medium text-slate-100 transition hover:border-emerald-500/35 hover:bg-[#15202B] disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#323946] bg-[#1A1F28] px-3.5 py-1.5 text-xs font-medium text-[#F3F4F6] transition-colors hover:border-[#60A5FA] disabled:opacity-40"
             >
               <Plus className="h-3.5 w-3.5" />
               Add to Queue
@@ -370,7 +369,7 @@ export function TicketImportView({ onAddTickets }: TicketImportViewProps) {
               type="button"
               disabled={!message.trim()}
               onClick={() => handleSingleSubmit(true)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#10B981] px-4 py-2 text-xs font-semibold text-[#05080B] transition hover:bg-[#34D399] disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#2563EB] px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] disabled:opacity-40"
             >
               <Send className="h-3.5 w-3.5" />
               Create &amp; Triage Immediately

@@ -8,22 +8,22 @@ export default function Error({
   reset: () => void;
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#05080B] px-6 text-[#F8FAFC]">
-      <div className="w-full max-w-md rounded-xl border border-emerald-500/25 bg-[#0B1116] p-7">
-        <p className="font-mono text-[11px] uppercase tracking-wider text-[#F43F5E]">
-          OpsPilot SRE · Fault Isolation Boundary
+    <div className="flex min-h-screen items-center justify-center bg-[#0C0E12] px-6 text-[#F3F4F6]">
+      <div className="w-full max-w-md rounded-[6px] border border-[#242934] bg-[#13161C] p-6">
+        <p className="font-mono text-[11px] uppercase tracking-wider text-[#F87171]">
+          OpsPilot · Fault Isolation Boundary
         </p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">
+        <h1 className="mt-2 text-xl font-semibold tracking-[-0.015em] text-[#F3F4F6]">
           Console view interrupted
         </h1>
-        <p className="mt-2 text-sm text-slate-400">
+        <p className="mt-2 text-sm text-[#A1A8B3]">
           {error.message || 'An unexpected UI fault was contained. All guardrails and audit logs remain preserved.'}
         </p>
-        <div className="mt-6 flex flex-wrap gap-2.5">
+        <div className="mt-5 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={reset}
-            className="rounded-lg bg-[#10B981] px-4 py-2 text-xs font-semibold text-[#05080B] hover:bg-[#34D399]"
+            className="rounded-[4px] bg-[#2563EB] px-4 py-2 text-xs font-medium text-white hover:bg-[#1D4ED8]"
           >
             Re-Initialize Console
           </button>
@@ -32,9 +32,9 @@ export default function Error({
             onClick={() => {
               if (typeof window !== 'undefined') window.location.href = '/';
             }}
-            className="rounded-lg border border-slate-700 bg-[#05080B] px-4 py-2 text-xs font-medium text-slate-200 hover:bg-slate-900"
+            className="rounded-[4px] border border-[#323946] bg-[#090B0E] px-4 py-2 text-xs font-medium text-[#F3F4F6] hover:bg-[#1A1F28]"
           >
-            Return to Command Home
+            Return to Console
           </button>
         </div>
       </div>

@@ -9,24 +9,24 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        carbon: {
-          canvas: "#05080B",
-          panel: "#0B1116",
-          inset: "#070C10",
-          elevated: "#101820",
-          hover: "#15202B",
+        obsidian: {
+          canvas: "#0C0E12",
+          panel: "#13161C",
+          inset: "#090B0E",
+          hover: "#1A1F28",
+          border: "#242934",
+          borderActive: "#323946",
         },
-        mission: {
-          bg: "#05080B",
-          card: "#0B1116",
-          elevated: "#101820",
-          border: "#1E293B",
+        signal: {
+          blue: "#2563EB",
+          blueHover: "#1D4ED8",
+          blueText: "#60A5FA",
         },
       },
       fontFamily: {
-        display: ["Space Grotesk", "Inter", "system-ui", "-apple-system", "sans-serif"],
-        sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
-        mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+        display: ["IBM Plex Sans", "system-ui", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+        sans: ["IBM Plex Sans", "system-ui", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+        mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "Menlo", "Monaco", "Consolas", "monospace"],
       },
     },
   },

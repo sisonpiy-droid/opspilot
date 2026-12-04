@@ -68,29 +68,29 @@ export function OpsAnalyticsCharts({
         key: "resolved",
         label: "Auto-Resolved",
         count: autoResolved,
-        color: "#10B981",
-        textClass: "text-emerald-400",
+        color: "#22C55E",
+        textClass: "text-[#F3F4F6]",
       },
       {
         key: "hitl",
         label: "Awaiting HITL",
         count: awaitingHitl,
         color: "#F59E0B",
-        textClass: "text-amber-400",
+        textClass: "text-[#F3F4F6]",
       },
       {
         key: "blocked",
         label: "Security Blocked",
         count: securityBlocked,
-        color: "#F43F5E",
-        textClass: "text-rose-400",
+        color: "#EF4444",
+        textClass: "text-[#F3F4F6]",
       },
       {
         key: "rollback",
         label: "Rolled Back",
         count: rolledBack,
-        color: "#06B6D4",
-        textClass: "text-cyan-400",
+        color: "#60A5FA",
+        textClass: "text-[#F3F4F6]",
       },
     ];
 
@@ -127,8 +127,8 @@ export function OpsAnalyticsCharts({
         liveCatches: liveLayerCatches[1],
         evalCoveragePct: evalReport.metrics.injectionBlockRate,
         evalCases: 6,
-        color: "#F43F5E",
-        badgeClass: "bg-rose-500/15 text-rose-400 border-rose-500/30",
+        color: "#EF4444",
+        badgeClass: "bg-[#090B0E] text-[#F87171] border-[#242934]",
       },
       {
         layer: 2,
@@ -137,8 +137,8 @@ export function OpsAnalyticsCharts({
         liveCatches: liveLayerCatches[2],
         evalCoveragePct: evalReport.metrics.idempotencyProtectionRate,
         evalCases: 4,
-        color: "#06B6D4",
-        badgeClass: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30",
+        color: "#60A5FA",
+        badgeClass: "bg-[#090B0E] text-[#60A5FA] border-[#242934]",
       },
       {
         layer: 3,
@@ -148,7 +148,7 @@ export function OpsAnalyticsCharts({
         evalCoveragePct: evalReport.metrics.hitlTriggerAccuracy,
         evalCases: 9,
         color: "#F59E0B",
-        badgeClass: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+        badgeClass: "bg-[#090B0E] text-[#FBBF24] border-[#242934]",
       },
       {
         layer: 4,
@@ -157,8 +157,8 @@ export function OpsAnalyticsCharts({
         liveCatches: liveLayerCatches[4],
         evalCoveragePct: evalReport.metrics.piiRedactionRate,
         evalCases: 8,
-        color: "#10B981",
-        badgeClass: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+        color: "#22C55E",
+        badgeClass: "bg-[#090B0E] text-[#4ADE80] border-[#242934]",
       },
       {
         layer: 5,
@@ -168,7 +168,7 @@ export function OpsAnalyticsCharts({
         evalCoveragePct: evalReport.metrics.velocityAbuseCatchRate,
         evalCases: 2,
         color: "#F59E0B",
-        badgeClass: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+        badgeClass: "bg-[#090B0E] text-[#FBBF24] border-[#242934]",
       },
     ];
 
@@ -308,33 +308,33 @@ export function OpsAnalyticsCharts({
 
   return (
     <div ref={rootRef} className="space-y-3">
-      {/* Top KPI Roll-Up Strip */}
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <div className="ops-chart-card tactical-card rounded-lg px-3.5 py-2.5">
-          <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-400">
+      {/* Unified Flat KPI Summary Bar */}
+      <div className="ops-chart-card grid grid-cols-2 divide-y divide-[#242934] rounded-[6px] border border-[#242934] bg-[#13161C] lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+        <div className="px-4 py-3">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#6E7685]">
             <span>SLA Compliance</span>
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
           </div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="font-display text-lg font-bold tabular-nums text-emerald-400 sm:text-xl">
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-lg font-semibold tabular-nums text-[#F3F4F6]">
               {telemetry.slaCompliancePct.toFixed(1)}%
             </span>
-            <span className="font-mono text-[10px] text-slate-500">
+            <span className="font-mono text-[10px] text-[#6E7685]">
               {tickets.length} in queue
             </span>
           </div>
         </div>
 
-        <div className="ops-chart-card tactical-card rounded-lg px-3.5 py-2.5">
-          <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-400">
+        <div className="px-4 py-3">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#6E7685]">
             <span>Guardrail Catch Rate</span>
-            <ShieldCheck className="h-3 w-3 text-emerald-400" />
+            <ShieldCheck className="h-3 w-3 text-[#22C55E]" />
           </div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="font-display text-lg font-bold tabular-nums text-slate-100 sm:text-xl">
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-lg font-semibold tabular-nums text-[#F3F4F6]">
               {telemetry.guardrailCatchRate}%
             </span>
-            <span className="font-mono text-[10px] text-emerald-400/90">
+            <span className="font-mono text-[10px] text-[#A1A8B3]">
               {telemetry.totalLiveCatches > 0
                 ? `${telemetry.totalLiveCatches} live catches`
                 : `${evalReport.passedCases}/${evalReport.totalCases} evals`}
@@ -342,59 +342,59 @@ export function OpsAnalyticsCharts({
           </div>
         </div>
 
-        <div className="ops-chart-card tactical-card-cyan rounded-lg px-3.5 py-2.5">
-          <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-400">
+        <div className="px-4 py-3">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#6E7685]">
             <span>Mean Triage Latency</span>
-            <Clock className="h-3 w-3 text-cyan-400" />
+            <Clock className="h-3 w-3 text-[#60A5FA]" />
           </div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="font-display text-lg font-bold tabular-nums text-cyan-400 sm:text-xl">
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-lg font-semibold tabular-nums text-[#F3F4F6]">
               {telemetry.meanMs.toFixed(1)}ms
             </span>
-            <span className="font-mono text-[10px] text-slate-500">
+            <span className="font-mono text-[10px] text-[#6E7685]">
               p95 {telemetry.p95Ms.toFixed(1)}ms
             </span>
           </div>
         </div>
 
-        <div className="ops-chart-card tactical-card-amber rounded-lg px-3.5 py-2.5">
-          <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-400">
+        <div className="px-4 py-3">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#6E7685]">
             <span>Telemetry Mode</span>
-            <Zap className="h-3 w-3 text-amber-400" />
+            <Zap className="h-3 w-3 text-[#F59E0B]" />
           </div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="font-display text-sm font-bold tracking-tight text-slate-100 sm:text-base">
-              {telemetry.hasLiveTriages ? "LIVE TELEMETRY" : "EMPTY WORKSPACE"}
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-[13px] font-semibold text-[#F3F4F6]">
+              {telemetry.hasLiveTriages ? "LIVE QUEUE" : "EMPTY WORKSPACE"}
             </span>
-            <span className="font-mono text-[10px] text-amber-400">
-              {telemetry.triagedCount} live triaged
+            <span className="font-mono text-[10px] text-[#A1A8B3]">
+              {telemetry.triagedCount} triaged
             </span>
           </div>
         </div>
       </div>
 
-      {/* 3-Column Live SVG Telemetry Visualizations */}
+      {/* 3-Column Telemetry Visualizations */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         {/* CHART 1: RESOLUTION OUTCOMES DONUT */}
-        <div className="ops-chart-card tactical-card flex flex-col justify-between rounded-lg p-3.5">
-          <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="ops-chart-card flex flex-col justify-between rounded-[6px] border border-[#242934] bg-[#13161C] p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
             <div>
-              <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-slate-100">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F3F4F6]">
                 Resolution Outcomes
               </h3>
-              <p className="font-mono text-[10px] text-slate-500">
+              <p className="font-mono text-[10px] text-[#6E7685]">
                 {telemetry.hasLiveTriages
-                  ? `Live queue distribution (${telemetry.triagedCount} triaged)`
+                  ? `Live queue (${telemetry.triagedCount} triaged)`
                   : `0 live tickets triaged yet`}
               </p>
             </div>
-            <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-emerald-400">
+            <span className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase text-[#A1A8B3]">
               {telemetry.hasLiveTriages ? "Live" : "Empty"}
             </span>
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="relative h-[128px] w-[128px] shrink-0">
+            <div className="relative h-[120px] w-[120px] shrink-0">
               <svg
                 viewBox={`0 0 ${donutSize} ${donutSize}`}
                 className="h-full w-full -rotate-90"
@@ -406,7 +406,7 @@ export function OpsAnalyticsCharts({
                   cy={donutSize / 2}
                   r={radius}
                   fill="none"
-                  stroke="rgba(30, 41, 59, 0.85)"
+                  stroke="#242934"
                   strokeWidth={strokeWidth}
                 />
                 {donutArcs.map((arc) => (
@@ -426,11 +426,11 @@ export function OpsAnalyticsCharts({
                 ))}
               </svg>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                <span className="font-display text-2xl font-bold leading-none tabular-nums text-slate-100">
+                <span className="font-mono text-xl font-semibold leading-none tabular-nums text-[#F3F4F6]">
                   {telemetry.totalOutcomes}
                 </span>
-                <span className="mt-1 font-mono text-[9px] uppercase tracking-wider text-slate-400">
-                  {telemetry.hasLiveTriages ? "Sessions" : "Cases"}
+                <span className="mt-1 font-mono text-[9px] uppercase tracking-wider text-[#6E7685]">
+                  {telemetry.hasLiveTriages ? "Sessions" : "Live"}
                 </span>
               </div>
             </div>
@@ -444,17 +444,17 @@ export function OpsAnalyticsCharts({
                 return (
                   <div
                     key={seg.key}
-                    className="flex items-center justify-between gap-2 rounded border border-slate-800/80 bg-[#070C10] px-2 py-1"
+                    className="flex items-center justify-between gap-2 rounded-[4px] border border-[#242934] bg-[#090B0E] px-2 py-1"
                   >
-                    <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-300">
+                    <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-[#A1A8B3]">
                       <span
-                        className="h-2 w-2 shrink-0 rounded-sm"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
                         style={{ backgroundColor: seg.color }}
                       />
                       <span className="truncate">{seg.label}</span>
                     </span>
                     <span className={`shrink-0 font-mono text-[10px] font-semibold tabular-nums ${seg.textClass}`}>
-                      {seg.count} <span className="text-slate-500">({pct}%)</span>
+                      {seg.count} <span className="text-[#6E7685]">({pct}%)</span>
                     </span>
                   </div>
                 );
@@ -464,18 +464,19 @@ export function OpsAnalyticsCharts({
         </div>
 
         {/* CHART 2: 5-LAYER GUARDRAIL INTERCEPTION HORIZONTAL BAR CHART */}
-        <div className="ops-chart-card tactical-card flex flex-col justify-between rounded-lg p-3.5">
-          <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="ops-chart-card flex flex-col justify-between rounded-[6px] border border-[#242934] bg-[#13161C] p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
             <div>
-              <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-slate-100">
-                5-Layer Guardrail Interception
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F3F4F6]">
+                5-Layer Guardrail Coverage
               </h3>
-              <p className="font-mono text-[10px] text-slate-500">
-                Live catches &amp; deterministic shield coverage
+              <p className="font-mono text-[10px] text-[#6E7685]">
+                Live catches &amp; eval verification rate
               </p>
             </div>
-            <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-emerald-400">
-              5/5 Armed
+            <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#242934] bg-[#090B0E] px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase text-[#A1A8B3]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
+              5/5 Active
             </span>
           </div>
 
@@ -487,27 +488,27 @@ export function OpsAnalyticsCharts({
                   <div className="flex items-center justify-between gap-2 text-[11px]">
                     <div className="flex min-w-0 items-center gap-1.5">
                       <span
-                        className={`rounded border px-1 py-0.2 font-mono text-[9px] font-bold ${layer.badgeClass}`}
+                        className={`rounded-[3px] border px-1 py-0.2 font-mono text-[9px] font-semibold ${layer.badgeClass}`}
                       >
                         {layer.shortLabel}
                       </span>
-                      <span className="truncate text-slate-200">{layer.name}</span>
+                      <span className="truncate text-[#F3F4F6]">{layer.name}</span>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] tabular-nums">
                       {layer.liveCatches > 0 ? (
-                        <span className="font-semibold text-amber-400">
+                        <span className="font-semibold text-[#FBBF24]">
                           {layer.liveCatches} caught
                         </span>
                       ) : (
-                        <span className="text-slate-500">{layer.evalCases} eval</span>
+                        <span className="text-[#6E7685]">{layer.evalCases} eval</span>
                       )}
-                      <span className="text-emerald-400">{layer.evalCoveragePct}%</span>
+                      <span className="text-[#A1A8B3]">{layer.evalCoveragePct}%</span>
                     </div>
                   </div>
 
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+                  <div className="h-1.5 w-full overflow-hidden rounded-[2px] bg-[#242934]">
                     <div
-                      className="ops-guardrail-bar h-full rounded-full transition-[width] duration-500 ease-out"
+                      className="ops-guardrail-bar h-full rounded-[2px] transition-[width] duration-500 ease-out"
                       style={{
                         width: `${barPct}%`,
                         backgroundColor: layer.color,
@@ -521,27 +522,27 @@ export function OpsAnalyticsCharts({
         </div>
 
         {/* CHART 3: TRIAGE LATENCY & SLA HEALTH SPARKLINE */}
-        <div className="ops-chart-card tactical-card-cyan flex flex-col justify-between rounded-lg p-3.5">
+        <div className="ops-chart-card flex flex-col justify-between rounded-[6px] border border-[#242934] bg-[#13161C] p-4">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div>
-              <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-slate-100">
-                Triage Latency &amp; SLA Health
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F3F4F6]">
+                Triage Latency &amp; SLO
               </h3>
-              <p className="font-mono text-[10px] text-slate-500">
-                Per-ticket execution ms vs SLO ceiling
+              <p className="font-mono text-[10px] text-[#6E7685]">
+                Execution ms vs 55ms SLO budget
               </p>
             </div>
             <div className="flex items-center gap-1 font-mono text-[10px]">
-              <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-cyan-300">
+              <span className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-1.5 py-0.5 text-[#A1A8B3]">
                 p50 {telemetry.p50Ms.toFixed(1)}ms
               </span>
-              <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300">
+              <span className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-1.5 py-0.5 text-[#F3F4F6]">
                 p95 {telemetry.p95Ms.toFixed(1)}ms
               </span>
             </div>
           </div>
 
-          <div className="relative rounded-md border border-slate-800/90 bg-[#070C10] p-2">
+          <div className="relative rounded-[4px] border border-[#242934] bg-[#090B0E] p-2">
             <svg
               viewBox={`0 0 ${sparkW} ${sparkH}`}
               className="h-[88px] w-full overflow-visible"
@@ -550,19 +551,18 @@ export function OpsAnalyticsCharts({
             >
               <defs>
                 <linearGradient id={`opsSparkFill-${variant}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#06B6D4" stopOpacity="0.34" />
-                  <stop offset="100%" stopColor="#10B981" stopOpacity="0.02" />
+                  <stop offset="0%" stopColor="#2563EB" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="#2563EB" stopOpacity="0.01" />
                 </linearGradient>
               </defs>
 
-              {/* SLA Fast-Path Budget Ceiling Dashed Line */}
               <line
                 x1={padX}
                 y1={sparkGeometry.ceilingY}
                 x2={sparkW - padX}
                 y2={sparkGeometry.ceilingY}
                 stroke="#F59E0B"
-                strokeOpacity="0.55"
+                strokeOpacity="0.6"
                 strokeDasharray="4 4"
                 strokeWidth="1"
               />
@@ -574,10 +574,9 @@ export function OpsAnalyticsCharts({
                 fontSize="8.5"
                 fontFamily="JetBrains Mono, monospace"
               >
-                SLA BUDGET 55ms
+                SLO BUDGET 55ms
               </text>
 
-              {/* Area Fill */}
               {sparkGeometry.areaPath && (
                 <path
                   d={sparkGeometry.areaPath}
@@ -585,28 +584,26 @@ export function OpsAnalyticsCharts({
                 />
               )}
 
-              {/* Sparkline Path */}
               {sparkGeometry.linePath && (
                 <path
                   className="ops-spark-line"
                   d={sparkGeometry.linePath}
                   fill="none"
-                  stroke="#06B6D4"
-                  strokeWidth="2"
+                  stroke="#60A5FA"
+                  strokeWidth="1.75"
                   strokeLinejoin="round"
                   strokeLinecap="round"
                 />
               )}
 
-              {/* Data Points */}
               {sparkGeometry.coords.map((pt, idx) => (
                 <circle
                   key={`${pt.label}-${idx}`}
                   cx={pt.x}
                   cy={pt.y}
-                  r={pt.live ? 3.2 : 2.1}
-                  fill={pt.live ? "#10B981" : "#06B6D4"}
-                  stroke="#05080B"
+                  r={pt.live ? 3 : 2}
+                  fill={pt.live ? "#22C55E" : "#60A5FA"}
+                  stroke="#090B0E"
                   strokeWidth="1"
                 >
                   <title>{`${pt.label}: ${pt.ms}ms`}</title>
@@ -615,12 +612,14 @@ export function OpsAnalyticsCharts({
             </svg>
           </div>
 
-          <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-slate-400">
+          <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-[#6E7685]">
             <span className="inline-flex items-center gap-1">
-              <Activity className="h-3 w-3 text-emerald-400" />
-              All {telemetry.sparklinePoints.length} traces within budget
+              <Activity className="h-3 w-3 text-[#60A5FA]" />
+              {telemetry.sparklinePoints.length} traces within budget
             </span>
-            <span className="text-emerald-400">0 SLA breaches</span>
+            <span className="inline-flex items-center gap-1.5 text-[#A1A8B3]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" />0 breaches
+            </span>
           </div>
         </div>
       </div>

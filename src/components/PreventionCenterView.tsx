@@ -77,27 +77,27 @@ const MODE_VISUALS: Record<
   }
 > = {
   observation: {
-    border: "border-cyan-500/35",
-    activeBg: "bg-cyan-500/12 shadow-[0_0_24px_-8px_rgba(6,182,212,0.55)]",
-    badgeCls: "border-cyan-500/35 bg-cyan-500/15 text-cyan-300",
+    border: "border-[#2563EB]",
+    activeBg: "bg-[#1A1F28]",
+    badgeCls: "border-[#323946] bg-[#13161C] text-[#60A5FA]",
     icon: Eye,
   },
   recommendation: {
-    border: "border-sky-500/35",
-    activeBg: "bg-sky-500/12 shadow-[0_0_24px_-8px_rgba(14,165,233,0.55)]",
-    badgeCls: "border-sky-500/35 bg-sky-500/15 text-sky-300",
+    border: "border-[#2563EB]",
+    activeBg: "bg-[#1A1F28]",
+    badgeCls: "border-[#323946] bg-[#13161C] text-[#60A5FA]",
     icon: FileSearch,
   },
   human_approved: {
-    border: "border-amber-500/40",
-    activeBg: "bg-amber-500/12 shadow-[0_0_24px_-8px_rgba(245,158,11,0.55)]",
-    badgeCls: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+    border: "border-[#F59E0B]/60",
+    activeBg: "bg-[#1A1F28]",
+    badgeCls: "border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[#FBBF24]",
     icon: Lock,
   },
   authorised_low_risk: {
-    border: "border-emerald-500/40",
-    activeBg: "bg-emerald-500/12 shadow-[0_0_24px_-8px_rgba(16,185,129,0.55)]",
-    badgeCls: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+    border: "border-[#22C55E]/60",
+    activeBg: "bg-[#1A1F28]",
+    badgeCls: "border-[#22C55E]/35 bg-[#22C55E]/10 text-[#4ADE80]",
     icon: ShieldCheck,
   },
 };
@@ -183,13 +183,13 @@ const SAMPLE_BURST_TICKETS = [
 function statusPillClasses(status: RootCauseClusterRecord["status"]): string {
   switch (status) {
     case "VERIFIED_RESOLVED":
-      return "border-emerald-500/40 bg-emerald-500/15 text-emerald-300";
+      return "border-[#22C55E]/35 bg-[#22C55E]/10 text-[#4ADE80]";
     case "MITIGATED_UNVERIFIED":
-      return "border-cyan-500/40 bg-cyan-500/15 text-cyan-300";
+      return "border-[#2563EB]/40 bg-[#2563EB]/15 text-[#60A5FA]";
     case "MITIGATING":
-      return "border-amber-500/40 bg-amber-500/15 text-amber-300";
+      return "border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[#FBBF24]";
     default:
-      return "border-rose-500/40 bg-rose-500/15 text-rose-300";
+      return "border-[#EF4444]/35 bg-[#EF4444]/10 text-[#F87171]";
   }
 }
 
@@ -254,72 +254,53 @@ function SystemicRecurrenceChart({
   const ticks = [0, 0.25, 0.5, 0.75, 1];
 
   return (
-    <div className="tactical-card rounded-xl p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-3">
+    <div className="rounded-[6px] border border-[#242934] bg-[#13161C] p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#242934] pb-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <TrendingDown className="h-3.5 w-3.5 text-emerald-400" />
-            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-slate-100 sm:text-sm">
+            <TrendingDown className="h-3.5 w-3.5 text-[#60A5FA]" />
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F3F4F6] sm:text-sm">
               Systemic Incident Recurrence &amp; Exposure
             </h3>
-            <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-emerald-300">
+            <span className="rounded-[3px] border border-[#242934] bg-[#090B0E] px-1.5 py-0.5 font-mono text-[9.5px] font-medium text-[#4ADE80]">
               {avgDropPp !== null
                 ? `AVG DROP -${avgDropPp.toFixed(1)}pp`
                 : `${clusters.length} CLUSTER${clusters.length > 1 ? "S" : ""} · TARGET 0%`}
             </span>
           </div>
-          <p className="mt-0.5 font-mono text-[10px] text-slate-400">
+          <p className="mt-0.5 font-mono text-[10px] text-[#A1A8B3]">
             Pre-Fix vs Post-Fix recurrence rate (%) and weekly preventable exposure per root-cause cluster
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-slate-400">
+        <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-[#A1A8B3]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm bg-[#F59E0B]" />
+            <span className="h-2 w-2 rounded-[2px] bg-[#F59E0B]" />
             Pre-Fix %
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm bg-[#10B981]" />
+            <span className="h-2 w-2 rounded-[2px] bg-[#22C55E]" />
             Post-Fix %
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm bg-[#06B6D4]" />
+            <span className="h-2 w-2 rounded-[2px] bg-[#2563EB]" />
             Weekly Exposure
           </span>
         </div>
       </div>
 
-      <div className="mt-3 overflow-x-auto rounded-lg border border-slate-800/85 bg-[#070C10] p-2.5">
+      <div className="mt-3 overflow-x-auto rounded-[4px] border border-[#242934] bg-[#090B0E] p-2.5">
         <svg
           viewBox={`0 0 ${viewW} ${viewH}`}
-          className="min-w-[600px] w-full h-auto"
+          className="h-auto w-full min-w-[600px]"
           role="img"
           aria-label="Systemic incident recurrence Pre-Fix vs Post-Fix comparison and weekly INR exposure"
         >
-          <defs>
-            <linearGradient id="opsRecPreGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#D97706" />
-              <stop offset="100%" stopColor="#F59E0B" />
-            </linearGradient>
-            <linearGradient id="opsRecPostGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#059669" />
-              <stop offset="100%" stopColor="#10B981" />
-            </linearGradient>
-            <linearGradient id="opsRecRegressGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#E11D48" />
-              <stop offset="100%" stopColor="#F43F5E" />
-            </linearGradient>
-            <linearGradient id="opsRecExposureGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#0891B2" />
-              <stop offset="100%" stopColor="#22D3EE" />
-            </linearGradient>
-          </defs>
-
           {/* Column Headers */}
           <text
             x={8}
             y={15}
-            fill="#64748B"
+            fill="#6E7685"
             fontSize="9"
             fontFamily="JetBrains Mono, monospace"
             fontWeight="600"
@@ -330,7 +311,7 @@ function SystemicRecurrenceChart({
             x={exposureX + exposureW}
             y={15}
             textAnchor="end"
-            fill="#64748B"
+            fill="#6E7685"
             fontSize="9"
             fontFamily="JetBrains Mono, monospace"
             fontWeight="600"
@@ -349,7 +330,7 @@ function SystemicRecurrenceChart({
                   y1={headerH - 4}
                   x2={x}
                   y2={viewH - footerPad + 2}
-                  stroke={t === 0 ? "rgba(148,163,184,0.32)" : "rgba(51,65,85,0.55)"}
+                  stroke={t === 0 ? "#323946" : "#242934"}
                   strokeDasharray={t === 0 ? undefined : "3 3"}
                   strokeWidth="1"
                 />
@@ -357,7 +338,7 @@ function SystemicRecurrenceChart({
                   x={x}
                   y={15}
                   textAnchor={t === 0 ? "start" : t === 1 ? "end" : "middle"}
-                  fill="#64748B"
+                  fill="#6E7685"
                   fontSize="9"
                   fontFamily="JetBrains Mono, monospace"
                 >
@@ -393,10 +374,10 @@ function SystemicRecurrenceChart({
               postPct !== null && postPct <= prePct;
             const sevFill =
               cluster.severity === "P0"
-                ? "#F43F5E"
+                ? "#EF4444"
                 : cluster.severity === "P1"
                   ? "#F59E0B"
-                  : "#94A3B8";
+                  : "#6E7685";
             const inspectQuery = cluster.evidenceRefs[0] ?? cluster.signature;
 
             return (
@@ -411,7 +392,7 @@ function SystemicRecurrenceChart({
                     onInspectEvidence(inspectQuery);
                   }
                 }}
-                className="cursor-pointer group"
+                className="group cursor-pointer"
               >
                 <title>{`Click to inspect evidence for ${cluster.title} (${inspectQuery})`}</title>
 
@@ -421,11 +402,11 @@ function SystemicRecurrenceChart({
                   y={y0 + 2}
                   width={viewW - 4}
                   height={rowH - 4}
-                  rx={6}
-                  fill="rgba(16, 24, 32, 0.35)"
-                  stroke="rgba(30, 41, 59, 0.65)"
+                  rx={4}
+                  fill="#13161C"
+                  stroke="#242934"
                   strokeWidth="1"
-                  className="transition group-hover:fill-[rgba(16,185,129,0.08)] group-hover:stroke-[rgba(16,185,129,0.35)]"
+                  className="transition-colors group-hover:fill-[#1A1F28] group-hover:stroke-[#323946]"
                 />
 
                 {/* Severity dot + Cluster Title + Ticket count */}
@@ -433,17 +414,17 @@ function SystemicRecurrenceChart({
                 <text
                   x={24}
                   y={y0 + 23}
-                  fill="#F1F5F9"
+                  fill="#F3F4F6"
                   fontSize="10.5"
                   fontWeight="600"
-                  fontFamily="Inter, system-ui, sans-serif"
+                  fontFamily="IBM Plex Sans, system-ui, sans-serif"
                 >
                   {truncateLabel(cluster.title, 24)}
                 </text>
                 <text
                   x={24}
                   y={y0 + 38}
-                  fill="#64748B"
+                  fill="#6E7685"
                   fontSize="9"
                   fontFamily="JetBrains Mono, monospace"
                 >
@@ -457,7 +438,7 @@ function SystemicRecurrenceChart({
                   y1={y0 + 10}
                   x2={labelEndX + 4}
                   y2={y0 + rowH - 10}
-                  stroke="rgba(30,41,59,0.75)"
+                  stroke="#242934"
                   strokeWidth="1"
                 />
 
@@ -467,16 +448,16 @@ function SystemicRecurrenceChart({
                   y={y0 + 11}
                   width={barAxisW}
                   height={11}
-                  rx={3}
-                  fill="rgba(15,23,42,0.7)"
+                  rx={2}
+                  fill="#0C0E12"
                 />
                 <rect
                   x={chartX}
                   y={y0 + 11}
                   width={preBarW}
                   height={11}
-                  rx={3}
-                  fill="url(#opsRecPreGrad)"
+                  rx={2}
+                  fill="#F59E0B"
                 />
                 <text
                   x={chartX + preBarW + 6}
@@ -489,7 +470,7 @@ function SystemicRecurrenceChart({
                   {prePct.toFixed(1)}% pre
                 </text>
 
-                {/* Post-Fix Recurrence Bar (Emerald / Verified / Pending Track) */}
+                {/* Post-Fix Recurrence Bar (Semantic Green / Crimson / Pending Track) */}
                 {postPct !== null ? (
                   <>
                     <rect
@@ -497,31 +478,27 @@ function SystemicRecurrenceChart({
                       y={y0 + 28}
                       width={barAxisW}
                       height={11}
-                      rx={3}
-                      fill="rgba(15,23,42,0.7)"
+                      rx={2}
+                      fill="#0C0E12"
                     />
                     <rect
                       x={chartX}
                       y={y0 + 28}
                       width={postBarW}
                       height={11}
-                      rx={3}
-                      fill={
-                        isImproved
-                          ? "url(#opsRecPostGrad)"
-                          : "url(#opsRecRegressGrad)"
-                      }
+                      rx={2}
+                      fill={isImproved ? "#22C55E" : "#EF4444"}
                     />
                     <text
                       x={chartX + postBarW + 6}
                       y={y0 + 37}
-                      fill={isImproved ? "#34D399" : "#FB7185"}
+                      fill={isImproved ? "#4ADE80" : "#F87171"}
                       fontSize="9.5"
                       fontWeight="600"
                       fontFamily="JetBrains Mono, monospace"
                     >
                       {postPct.toFixed(1)}% post
-                      {isVerified ? " ✓" : ""}
+                      {isVerified ? " OK" : ""}
                     </text>
                   </>
                 ) : (
@@ -531,16 +508,16 @@ function SystemicRecurrenceChart({
                       y={y0 + 28}
                       width={Math.min(barAxisW, Math.max(42, preBarW))}
                       height={11}
-                      rx={3}
-                      fill="rgba(15,23,42,0.45)"
-                      stroke="rgba(148,163,184,0.32)"
+                      rx={2}
+                      fill="#0C0E12"
+                      stroke="#323946"
                       strokeDasharray="3 3"
                       strokeWidth="1"
                     />
                     <text
                       x={chartX + Math.min(barAxisW, Math.max(42, preBarW)) + 6}
                       y={y0 + 37}
-                      fill="#94A3B8"
+                      fill="#A1A8B3"
                       fontSize="9"
                       fontFamily="JetBrains Mono, monospace"
                     >
@@ -554,9 +531,9 @@ function SystemicRecurrenceChart({
                   x={exposureX + exposureW}
                   y={y0 + 22}
                   textAnchor="end"
-                  fill={isVerified ? "#34D399" : "#67E8F9"}
+                  fill={isVerified ? "#4ADE80" : "#60A5FA"}
                   fontSize="11"
-                  fontWeight="700"
+                  fontWeight="600"
                   fontFamily="JetBrains Mono, monospace"
                 >
                   {formatInrCompact(exposure)}/wk
@@ -566,20 +543,16 @@ function SystemicRecurrenceChart({
                   y={y0 + 30}
                   width={exposureW}
                   height={7}
-                  rx={3.5}
-                  fill="rgba(30,41,59,0.85)"
+                  rx={2}
+                  fill="#0C0E12"
                 />
                 <rect
                   x={exposureX}
                   y={y0 + 30}
                   width={exposureFillW}
                   height={7}
-                  rx={3.5}
-                  fill={
-                    isVerified
-                      ? "url(#opsRecPostGrad)"
-                      : "url(#opsRecExposureGrad)"
-                  }
+                  rx={2}
+                  fill={isVerified ? "#22C55E" : "#2563EB"}
                 />
               </g>
             );
@@ -587,20 +560,20 @@ function SystemicRecurrenceChart({
         </svg>
       </div>
 
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-slate-400">
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[#A1A8B3]">
         <span className="inline-flex items-center gap-1.5">
-          <Activity className="h-3 w-3 text-emerald-400" />
+          <Activity className="h-3 w-3 text-[#60A5FA]" />
           Preventable Weekly Exposure:{" "}
-          <strong className="text-cyan-300">
+          <strong className="text-[#F3F4F6]">
             ₹{totalExposure.toLocaleString("en-IN")}/wk
           </strong>
-          <span className="text-slate-600">·</span>
+          <span className="text-[#6E7685]">·</span>
           Verified:{" "}
-          <strong className="text-emerald-400">
+          <strong className="text-[#4ADE80]">
             {verifiedClusters.length}/{clusters.length}
           </strong>
         </span>
-        <span className="text-slate-500">
+        <span className="text-[#6E7685]">
           Click any cluster bar to open Evidence Inspector
         </span>
       </div>
@@ -960,7 +933,7 @@ export function PreventionCenterView({
 
   if (loading && !data) {
     return (
-      <div className="mx-auto max-w-6xl p-6 font-mono text-xs text-slate-400">
+      <div className="mx-auto max-w-6xl p-6 font-mono text-xs text-[#A1A8B3]">
         Loading Prevention Center, Deployment Modes &amp; Org SOP Knowledge Base...
       </div>
     );
@@ -971,24 +944,20 @@ export function PreventionCenterView({
   return (
     <div className="mx-auto max-w-7xl space-y-5 p-4 pb-24 sm:p-6 sm:pb-24">
       {/* Header Strip */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#242934] pb-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
-              <GitMerge className="h-3 w-3" />
-              Project Ascension · Systemic Ops
-            </span>
+            <h1 className="text-[19px] font-semibold tracking-[-0.015em] text-[#F3F4F6]">
+              Systemic Prevention, Deployment Modes &amp; SOPs
+            </h1>
             {data && (
-              <span className="rounded border border-slate-800 bg-[#0B1116] px-2 py-0.5 font-mono text-[10px] text-slate-400">
+              <span className="rounded-[4px] border border-[#242934] bg-[#13161C] px-2 py-0.5 font-mono text-[10px] text-[#A1A8B3]">
                 Org: {data.orgName} · Role: {data.role.toUpperCase()}
               </span>
             )}
           </div>
-          <h1 className="mt-2 font-display text-xl font-bold tracking-tight text-slate-100 sm:text-2xl">
-            Systemic Prevention, Deployment Modes &amp; SOP Grounding
-          </h1>
-          <p className="mt-1 text-xs text-slate-400">
-            Enforce server-persisted safe deployment posture, eliminate recurring incident clusters
+          <p className="mt-1 text-xs text-[#A1A8B3]">
+            Enforce server-persisted deployment posture, eliminate recurring incident clusters
             with verified post-fix recurrence checks, manage versioned SOP guardrails, and test
             multilingual intake drafts.
           </p>
@@ -997,7 +966,7 @@ export function PreventionCenterView({
         <button
           type="button"
           onClick={() => void fetchPreventionState()}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0B1116] px-3 py-1.5 font-mono text-[11px] text-slate-300 transition hover:border-emerald-500/40 hover:text-emerald-300"
+          className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#242934] bg-[#13161C] px-3 py-1.5 font-mono text-[11px] text-[#A1A8B3] transition-colors hover:border-[#323946] hover:bg-[#1A1F28] hover:text-[#F3F4F6]"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           Sync State
@@ -1006,10 +975,10 @@ export function PreventionCenterView({
 
       {banner && (
         <div
-          className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-xs ${
+          className={`flex items-center justify-between rounded-[4px] border px-3.5 py-2.5 text-xs ${
             banner.tone === "ok"
-              ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-200"
-              : "border-rose-500/40 bg-rose-500/15 text-rose-200"
+              ? "border-[#22C55E]/35 bg-[#13161C] text-[#4ADE80]"
+              : "border-[#EF4444]/35 bg-[#13161C] text-[#F87171]"
           }`}
         >
           <span>{banner.text}</span>
@@ -1023,65 +992,65 @@ export function PreventionCenterView({
         </div>
       )}
 
-      {/* KPI Overview Strip */}
+      {/* KPI Overview Strip (Unified Flat Tabular Row) */}
       {data && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <div className="tactical-card rounded-xl p-3.5">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+        <div className="grid grid-cols-2 divide-y divide-[#242934] rounded-[6px] border border-[#242934] bg-[#13161C] lg:grid-cols-5 lg:divide-x lg:divide-y-0">
+          <div className="p-3.5">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#6E7685]">
               Active Deployment Mode
             </div>
-            <div className="mt-1.5 font-display text-sm font-bold text-amber-300">
+            <div className="mt-1 text-sm font-semibold text-[#FBBF24]">
               {data.deploymentModeSpec.label}
             </div>
-            <div className="mt-0.5 font-mono text-[10px] text-slate-400">
+            <div className="mt-0.5 font-mono text-[10px] text-[#A1A8B3]">
               {data.deploymentModeSpec.badge}
             </div>
           </div>
 
-          <div className="tactical-card rounded-xl p-3.5">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+          <div className="p-3.5">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#6E7685]">
               Root-Cause Clusters
             </div>
-            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-100">
+            <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#F3F4F6]">
               {data.summary.totalClusters}
             </div>
-            <div className="font-mono text-[10px] text-slate-400">
+            <div className="font-mono text-[10px] text-[#A1A8B3]">
               {data.summary.openOrMitigating} active · {data.summary.verifiedResolved} verified
             </div>
           </div>
 
-          <div className="tactical-card rounded-xl p-3.5">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+          <div className="p-3.5">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#6E7685]">
               Clustered Tickets
             </div>
-            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-emerald-400">
+            <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#60A5FA]">
               {data.summary.totalLinkedTickets}
             </div>
-            <div className="font-mono text-[10px] text-slate-400">
+            <div className="font-mono text-[10px] text-[#A1A8B3]">
               Deduplicated by fingerprint
             </div>
           </div>
 
-          <div className="tactical-card rounded-xl p-3.5">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+          <div className="p-3.5">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#6E7685]">
               Est. Weekly Exposure
             </div>
-            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-cyan-300">
+            <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#F3F4F6]">
               ₹{data.summary.estimatedWeeklySavingsInr.toLocaleString("en-IN")}
             </div>
-            <div className="font-mono text-[10px] text-slate-400">
+            <div className="font-mono text-[10px] text-[#A1A8B3]">
               Preventable repeat load
             </div>
           </div>
 
-          <div className="tactical-card rounded-xl p-3.5">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+          <div className="p-3.5">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#6E7685]">
               Org SOP Policies
             </div>
-            <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-100">
+            <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#F3F4F6]">
               {data.summary.sopDocumentCount}
             </div>
-            <div className="font-mono text-[10px] text-slate-400">
+            <div className="font-mono text-[10px] text-[#A1A8B3]">
               Section-level provenance
             </div>
           </div>
@@ -1092,24 +1061,23 @@ export function PreventionCenterView({
           SECTION A: 4-MODE SAFE DEPLOYMENT SWITCHER (SERVER-PERSISTED)
          ===================================================================== */}
       {data && (
-        <section className="tactical-card rounded-xl p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
+        <section className="rounded-[6px] border border-[#242934] bg-[#13161C] p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242934] pb-3">
             <div>
-              <h2 className="font-display text-sm font-bold text-slate-100">
+              <h2 className="text-sm font-semibold text-[#F3F4F6]">
                 4-Mode Safe Deployment Posture
               </h2>
-              <p className="mt-0.5 text-xs text-slate-400">
-                Enforced server-side on every <code className="text-emerald-400">/api/triage</code>{" "}
-                call. Partner or Admin role required to switch. External resolution is never claimed
-                without verified confirmation.
+              <p className="mt-0.5 text-xs text-[#A1A8B3]">
+                Enforced server-side on every <code className="font-mono text-[#60A5FA]">/api/triage</code>{" "}
+                call. Partner or Admin role required to switch. External resolution is never claimed without verified confirmation.
               </p>
             </div>
-            <span className="rounded-md border border-emerald-500/25 bg-[#070C10] px-2.5 py-1 font-mono text-[10px] text-emerald-400">
+            <span className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-2.5 py-1 font-mono text-[10px] text-[#60A5FA]">
               ACTIVE: {activeMode.toUpperCase()}
             </span>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div className="mt-3.5 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-4">
             {data.allDeploymentModes.map((spec) => {
               const vis = MODE_VISUALS[spec.mode];
               const Icon = vis.icon;
@@ -1122,49 +1090,49 @@ export function PreventionCenterView({
                   type="button"
                   disabled={Boolean(busyAction)}
                   onClick={() => void handleModeChange(spec.mode)}
-                  className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition ${
+                  className={`flex flex-col justify-between rounded-[4px] border p-3.5 text-left transition-colors ${
                     isSelected
                       ? `${vis.border} ${vis.activeBg}`
-                      : "border-slate-800/90 bg-[#070C10] hover:border-slate-700 hover:bg-[#0E161E]"
+                      : "border-[#242934] bg-[#090B0E] hover:border-[#323946] hover:bg-[#1A1F28]/60"
                   }`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[9.5px] font-semibold uppercase ${vis.badgeCls}`}
+                        className={`inline-flex items-center gap-1.5 rounded-[3px] border px-2 py-0.5 font-mono text-[9.5px] font-medium uppercase ${vis.badgeCls}`}
                       >
                         <Icon className="h-3 w-3" />
                         {spec.badge}
                       </span>
                       {isSelected && (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4ADE80]" />
                       )}
                     </div>
 
-                    <div className="mt-2.5 font-display text-sm font-bold text-slate-100">
+                    <div className="mt-2.5 text-sm font-semibold text-[#F3F4F6]">
                       {spec.label}
                     </div>
-                    <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                    <p className="mt-1 text-[11px] leading-relaxed text-[#A1A8B3]">
                       {spec.summary}
                     </p>
                   </div>
 
                   {uxLayer !== "executive" && (
-                    <div className="mt-3 space-y-1.5 border-t border-slate-800/80 pt-2.5 font-mono text-[10px]">
-                      <div className="text-emerald-400">
+                    <div className="mt-3 space-y-1 border-t border-[#242934] pt-2 font-mono text-[10px]">
+                      <div className="text-[#4ADE80]">
                         ALLOWS: {spec.permittedActions[0]}
                       </div>
-                      <div className="text-rose-400/90">
+                      <div className="text-[#F87171]">
                         BLOCKS: {spec.blockedActions[0]}
                       </div>
                     </div>
                   )}
 
                   <div className="mt-3 flex items-center justify-between font-mono text-[10px]">
-                    <span className={isSelected ? "font-semibold text-emerald-300" : "text-slate-500"}>
+                    <span className={isSelected ? "font-semibold text-[#60A5FA]" : "text-[#6E7685]"}>
                       {isSaving ? "Persisting..." : isSelected ? "Active Policy" : "Click to Enforce"}
                     </span>
-                    <span className="text-slate-600">{spec.mode}</span>
+                    <span className="text-[#6E7685]">{spec.mode}</span>
                   </div>
                 </button>
               );
@@ -1174,7 +1142,7 @@ export function PreventionCenterView({
       )}
 
       {/* Operational Sub-Navigation Tabs */}
-      <div className="flex flex-wrap gap-2 rounded-xl border border-slate-800/90 bg-[#070C10] p-1.5">
+      <div className="flex flex-wrap gap-1.5 rounded-[6px] border border-[#242934] bg-[#090B0E] p-1">
         {(
           [
             {
@@ -1208,16 +1176,20 @@ export function PreventionCenterView({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition ${
+              className={`inline-flex flex-1 items-center justify-center gap-2 rounded-[4px] px-3 py-1.5 text-xs font-medium transition-colors ${
                 active
-                  ? "border border-emerald-500/35 bg-emerald-500/15 text-emerald-200"
-                  : "border border-transparent text-slate-400 hover:bg-[#0B1116] hover:text-slate-200"
+                  ? "bg-[#2563EB] text-white"
+                  : "text-[#A1A8B3] hover:bg-[#13161C] hover:text-[#F3F4F6]"
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
               <span>{tab.label}</span>
               {typeof tab.count === "number" && (
-                <span className="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] tabular-nums">
+                <span
+                  className={`rounded-[3px] px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                    active ? "bg-white/15 text-white" : "bg-[#13161C] text-[#A1A8B3]"
+                  }`}
+                >
                   {tab.count}
                 </span>
               )}
@@ -1231,15 +1203,14 @@ export function PreventionCenterView({
          ===================================================================== */}
       {activeTab === "clusters" && data && (
         <section className="space-y-4">
-          <div className="tactical-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[#242934] bg-[#13161C] p-4">
             <div>
-              <h3 className="font-display text-sm font-bold text-slate-100">
+              <h3 className="text-sm font-semibold text-[#F3F4F6]">
                 1-Click Systemic Root-Cause Clustering
               </h3>
-              <p className="mt-0.5 text-xs text-slate-400">
+              <p className="mt-0.5 text-xs text-[#A1A8B3]">
                 Correlates tickets across 5 systemic signatures (Gateway 504 Duplicate Debit,
-                Courier Hub Stall, Promo Mismatch, Auth Outage, Prompt Injection Probe) with
-                strict ticket-ID idempotency.
+                Courier Hub Stall, Promo Mismatch, Auth Outage, Prompt Injection Probe) with strict ticket-ID idempotency.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -1247,7 +1218,7 @@ export function PreventionCenterView({
                 type="button"
                 disabled={Boolean(busyAction) || tickets.length === 0}
                 onClick={() => void handleClusterTickets(false)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#10B981] px-3.5 py-2 text-xs font-semibold text-[#05080B] transition hover:bg-[#34D399] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#2563EB] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] disabled:opacity-40"
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
                 {busyAction === "cluster_inbox"
@@ -1265,19 +1236,18 @@ export function PreventionCenterView({
           )}
 
           {data.clusters.length === 0 ? (
-            <div className="tactical-card rounded-xl p-8 text-center text-xs text-slate-400">
+            <div className="rounded-[6px] border border-[#242934] bg-[#13161C] p-6 text-center text-xs text-[#A1A8B3]">
               No shared root-cause clusters recorded in this organisation yet. Click{" "}
-              <strong className="text-emerald-300">Cluster Inbox Queue</strong> to correlate live
-              incidents.
+              <strong className="text-[#F3F4F6]">Cluster Live Inbox Queue</strong> to correlate live incidents.
             </div>
           ) : (
             <div className="space-y-3">
               {data.clusters.map((cluster) => (
-                <div key={cluster.id} className="tactical-card rounded-xl p-4 sm:p-5">
+                <div key={cluster.id} className="rounded-[6px] border border-[#242934] bg-[#13161C] p-4 sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded border border-slate-700 bg-[#070C10] px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-400">
+                        <span className="rounded-[3px] border border-[#242934] bg-[#090B0E] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#60A5FA]">
                           {cluster.severity}
                         </span>
                         <button
@@ -1288,41 +1258,41 @@ export function PreventionCenterView({
                             )
                           }
                           title={`Inspect root-cause evidence for ${cluster.signature}`}
-                          className="inline-flex items-center gap-1 rounded border border-slate-700/90 bg-[#070C10] px-2 py-0.5 font-mono text-[10px] text-slate-300 transition hover:border-emerald-500/45 hover:bg-emerald-500/10 hover:text-emerald-200"
+                          className="inline-flex items-center gap-1 rounded-[3px] border border-[#242934] bg-[#090B0E] px-2 py-0.5 font-mono text-[10px] text-[#A1A8B3] transition-colors hover:border-[#60A5FA] hover:text-[#60A5FA]"
                         >
-                          <FileSearch className="h-2.5 w-2.5 text-emerald-400/80" />
+                          <FileSearch className="h-2.5 w-2.5 text-[#60A5FA]" />
                           <span>{cluster.signature}</span>
                         </button>
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${statusPillClasses(
+                          className={`rounded-[3px] border px-2 py-0.5 font-mono text-[10px] font-medium uppercase ${statusPillClasses(
                             cluster.status
                           )}`}
                         >
                           {cluster.status.replace(/_/g, " ")}
                         </span>
                       </div>
-                      <h4 className="font-display text-base font-bold text-slate-100">
+                      <h4 className="text-sm font-semibold text-[#F3F4F6]">
                         {cluster.title}
                       </h4>
-                      <p className="text-xs text-slate-400">{cluster.summary}</p>
+                      <p className="text-xs text-[#A1A8B3]">{cluster.summary}</p>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2 text-center font-mono text-[10px]">
-                      <div className="rounded-lg border border-slate-800 bg-[#070C10] px-3 py-2">
-                        <div className="text-slate-500">TICKETS</div>
-                        <div className="mt-0.5 text-sm font-bold tabular-nums text-slate-100">
+                      <div className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2">
+                        <div className="text-[#6E7685]">TICKETS</div>
+                        <div className="mt-0.5 text-sm font-semibold tabular-nums text-[#F3F4F6]">
                           {cluster.totalTicketCount}
                         </div>
                       </div>
-                      <div className="rounded-lg border border-slate-800 bg-[#070C10] px-3 py-2">
-                        <div className="text-slate-500">PRE-FIX %</div>
-                        <div className="mt-0.5 text-sm font-bold tabular-nums text-amber-300">
+                      <div className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2">
+                        <div className="text-[#6E7685]">PRE-FIX %</div>
+                        <div className="mt-0.5 text-sm font-semibold tabular-nums text-[#FBBF24]">
                           {cluster.preMitigationRecurrencePct}%
                         </div>
                       </div>
-                      <div className="rounded-lg border border-slate-800 bg-[#070C10] px-3 py-2">
-                        <div className="text-slate-500">POST-FIX %</div>
-                        <div className="mt-0.5 text-sm font-bold tabular-nums text-emerald-400">
+                      <div className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2">
+                        <div className="text-[#6E7685]">POST-FIX %</div>
+                        <div className="mt-0.5 text-sm font-semibold tabular-nums text-[#4ADE80]">
                           {cluster.postMitigationRecurrencePct !== null
                             ? `${cluster.postMitigationRecurrencePct}%`
                             : "—"}
@@ -1332,28 +1302,28 @@ export function PreventionCenterView({
                   </div>
 
                   {/* Prevention Recommendation Block */}
-                  <div className="mt-4 rounded-xl border border-emerald-500/20 bg-[#070C10] p-3.5 space-y-2">
+                  <div className="mt-3.5 space-y-2 rounded-[4px] border border-[#242934] bg-[#090B0E] p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
-                        <Wrench className="h-3.5 w-3.5" />
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#F3F4F6]">
+                        <Wrench className="h-3.5 w-3.5 text-[#60A5FA]" />
                         <span>Prevention Fix: {cluster.recommendation.title}</span>
                       </div>
-                      <span className="font-mono text-[10px] text-cyan-300">
+                      <span className="font-mono text-[10px] text-[#60A5FA]">
                         Est. ₹{cluster.recommendation.estimatedWeeklySavingsInr.toLocaleString("en-IN")}/wk saved
                       </span>
                     </div>
-                    <p className="text-xs text-slate-300">
-                      <strong className="text-slate-200">Engineering:</strong>{" "}
+                    <p className="text-xs text-[#A1A8B3]">
+                      <strong className="text-[#F3F4F6]">Engineering:</strong>{" "}
                       {cluster.recommendation.engineeringAction}
                     </p>
-                    <p className="text-xs text-slate-400">
-                      <strong className="text-slate-300">Support Deflection:</strong>{" "}
+                    <p className="text-xs text-[#A1A8B3]">
+                      <strong className="text-[#F3F4F6]">Support Deflection:</strong>{" "}
                       {cluster.recommendation.supportDeflectionAction}
                     </p>
                     <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[10px]">
-                      <span className="text-slate-500">
+                      <span className="text-[#6E7685]">
                         Owner:{" "}
-                        <strong className="text-slate-200">
+                        <strong className="text-[#F3F4F6]">
                           {cluster.recommendation.owner ?? "Unassigned"}
                         </strong>
                       </span>
@@ -1363,7 +1333,7 @@ export function PreventionCenterView({
                           type="button"
                           onClick={() => openEvidenceInspector(cit)}
                           title={`Inspect SOP provenance for ${cit} in Evidence Inspector`}
-                          className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-200"
+                          className="inline-flex items-center gap-1 rounded-[3px] border border-[#242934] bg-[#13161C] px-1.5 py-0.5 text-[#60A5FA] transition-colors hover:border-[#60A5FA]"
                         >
                           <BookMarked className="h-2.5 w-2.5 shrink-0 opacity-80" />
                           <span>{cit}</span>
@@ -1375,7 +1345,7 @@ export function PreventionCenterView({
                           type="button"
                           onClick={() => openEvidenceInspector(evRef)}
                           title={`Inspect root-cause evidence ${evRef} in Evidence Inspector`}
-                          className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-cyan-300 transition hover:border-cyan-400 hover:bg-cyan-500/20 hover:text-cyan-200"
+                          className="inline-flex items-center gap-1 rounded-[3px] border border-[#242934] bg-[#13161C] px-1.5 py-0.5 text-[#A1A8B3] transition-colors hover:border-[#60A5FA] hover:text-[#60A5FA]"
                         >
                           <Eye className="h-2.5 w-2.5 shrink-0 opacity-80" />
                           <span>{evRef}</span>
@@ -1383,7 +1353,7 @@ export function PreventionCenterView({
                       ))}
                     </div>
                     {cluster.recommendation.verificationNote && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800 bg-[#0B1116] px-2.5 py-1.5 font-mono text-[10px] text-slate-300">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[#242934] bg-[#13161C] px-2.5 py-1.5 font-mono text-[10px] text-[#A1A8B3]">
                         <span>Verification Log: {cluster.recommendation.verificationNote}</span>
                         <button
                           type="button"
@@ -1392,7 +1362,7 @@ export function PreventionCenterView({
                               cluster.evidenceRefs[0] ?? cluster.signature
                             )
                           }
-                          className="inline-flex shrink-0 items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-[3px] border border-[#323946] bg-[#1A1F28] px-1.5 py-0.5 text-[9.5px] font-medium text-[#60A5FA] hover:border-[#60A5FA]"
                         >
                           <FileSearch className="h-2.5 w-2.5" />
                           Inspect Proof
@@ -1405,8 +1375,8 @@ export function PreventionCenterView({
                   {uxLayer !== "executive" && (
                     <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
                       {/* 1. Assign Owner */}
-                      <div className="rounded-lg border border-slate-800/90 bg-[#070C10] p-3 space-y-2">
-                        <div className="font-mono text-[10px] uppercase text-slate-400">
+                      <div className="space-y-2 rounded-[4px] border border-[#242934] bg-[#090B0E] p-3">
+                        <div className="font-mono text-[10px] uppercase text-[#6E7685]">
                           1. Assign Prevention Owner
                         </div>
                         <div className="flex gap-1.5">
@@ -1420,30 +1390,30 @@ export function PreventionCenterView({
                               }))
                             }
                             placeholder="e.g. Aarav (Payments SRE)"
-                            className="w-full rounded-md border border-slate-800 bg-[#0B1116] px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                            className="w-full rounded-[4px] border border-[#242934] bg-[#13161C] px-2.5 py-1.5 text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
                           />
                           <button
                             type="button"
                             disabled={Boolean(busyAction)}
                             onClick={() => void handleAssignOwner(cluster.id)}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-[#323946] bg-[#1A1F28] px-2.5 py-1.5 text-xs font-medium text-[#F3F4F6] hover:border-[#60A5FA]"
                           >
-                            <UserCheck className="h-3.5 w-3.5" />
+                            <UserCheck className="h-3.5 w-3.5 text-[#60A5FA]" />
                             Assign
                           </button>
                         </div>
                       </div>
 
                       {/* 2. Mark Fix Deployed */}
-                      <div className="rounded-lg border border-slate-800/90 bg-[#070C10] p-3 flex flex-col justify-between gap-2">
-                        <div className="font-mono text-[10px] uppercase text-slate-400">
+                      <div className="flex flex-col justify-between gap-2 rounded-[4px] border border-[#242934] bg-[#090B0E] p-3">
+                        <div className="font-mono text-[10px] uppercase text-[#6E7685]">
                           2. Deploy Engineering Mitigation
                         </div>
                         <button
                           type="button"
                           disabled={Boolean(busyAction)}
                           onClick={() => void handleMarkMitigated(cluster.id)}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-cyan-500/35 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/25"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-[4px] border border-[#323946] bg-[#1A1F28] px-3 py-1.5 text-xs font-medium text-[#60A5FA] hover:border-[#60A5FA]"
                         >
                           <Wrench className="h-3.5 w-3.5" />
                           Mark Mitigated (Unverified)
@@ -1451,8 +1421,8 @@ export function PreventionCenterView({
                       </div>
 
                       {/* 3. Post-Fix Recurrence Verification */}
-                      <div className="rounded-lg border border-slate-800/90 bg-[#070C10] p-3 space-y-2">
-                        <div className="font-mono text-[10px] uppercase text-slate-400">
+                      <div className="space-y-2 rounded-[4px] border border-[#242934] bg-[#090B0E] p-3">
+                        <div className="font-mono text-[10px] uppercase text-[#6E7685]">
                           3. Post-Fix Recurrence Check (Partner+)
                         </div>
                         <div className="flex gap-1.5">
@@ -1467,7 +1437,7 @@ export function PreventionCenterView({
                               }))
                             }
                             aria-label="Post-fix recurring tickets"
-                            className="w-16 rounded-md border border-slate-800 bg-[#0B1116] px-2 py-1.5 font-mono text-xs text-slate-100 focus:border-emerald-500/50 focus:outline-none"
+                            className="w-16 rounded-[4px] border border-[#242934] bg-[#13161C] px-2 py-1.5 font-mono text-xs text-[#F3F4F6] focus:border-[#323946] focus:outline-none"
                           />
                           <input
                             type="text"
@@ -1479,13 +1449,13 @@ export function PreventionCenterView({
                               }))
                             }
                             placeholder="48h window audit note"
-                            className="w-full rounded-md border border-slate-800 bg-[#0B1116] px-2 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                            className="w-full rounded-[4px] border border-[#242934] bg-[#13161C] px-2 py-1.5 text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
                           />
                           <button
                             type="button"
                             disabled={Boolean(busyAction)}
                             onClick={() => void handleVerifyRecurrence(cluster.id)}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#10B981] px-2.5 py-1.5 text-xs font-semibold text-[#05080B] hover:bg-[#34D399]"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-[#2563EB] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-[#1D4ED8]"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             Verify
@@ -1496,7 +1466,7 @@ export function PreventionCenterView({
                   )}
 
                   {uxLayer === "advanced" && cluster.linkedTicketIds.length > 0 && (
-                    <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-800/80 pt-2.5 font-mono text-[10px] text-slate-500">
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#242934] pt-2.5 font-mono text-[10px] text-[#6E7685]">
                       <span>Linked IDs:</span>
                       {cluster.linkedTicketIds.map((tid) => (
                         <button
@@ -1504,7 +1474,7 @@ export function PreventionCenterView({
                           type="button"
                           onClick={() => openEvidenceInspector(tid)}
                           title={`Inspect evidence linked to ${tid}`}
-                          className="rounded border border-slate-800 bg-[#070C10] px-1.5 py-0.5 text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
+                          className="rounded-[3px] border border-[#242934] bg-[#090B0E] px-1.5 py-0.5 text-[#A1A8B3] transition-colors hover:border-[#60A5FA] hover:text-[#60A5FA]"
                         >
                           {tid}
                         </button>
@@ -1527,25 +1497,25 @@ export function PreventionCenterView({
           <div className="space-y-4 lg:col-span-7">
             <form
               onSubmit={(e) => void handleSearchSops(e)}
-              className="tactical-card rounded-xl p-4 space-y-3"
+              className="space-y-3 rounded-[6px] border border-[#242934] bg-[#13161C] p-4"
             >
-              <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
+              <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#60A5FA]">
                 Section-Level Provenance Retriever
               </div>
               <div className="flex gap-2">
                 <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-500" />
+                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#6E7685]" />
                   <input
                     type="text"
                     value={sopQuery}
                     onChange={(e) => setSopQuery(e.target.value)}
                     placeholder="Test SOP retrieval (e.g. 'courier hub stall refund' or 'duplicate UPI 504')..."
-                    className="w-full rounded-lg border border-slate-800 bg-[#070C10] py-2 pl-8 pr-3 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                    className="w-full rounded-[4px] border border-[#242934] bg-[#090B0E] py-2 pl-8 pr-3 text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
                   />
                 </div>
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#10B981] px-3.5 py-2 text-xs font-semibold text-[#05080B] hover:bg-[#34D399]"
+                  className="rounded-[4px] bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1D4ED8]"
                 >
                   Retrieve
                 </button>
@@ -1556,25 +1526,25 @@ export function PreventionCenterView({
                   {sopMatches.map((m) => (
                     <div
                       key={`${m.docId}-${m.sectionId}`}
-                      className="rounded-lg border border-emerald-500/25 bg-[#070C10] p-3 space-y-1"
+                      className="space-y-1 rounded-[4px] border border-[#242934] bg-[#090B0E] p-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
                         <button
                           type="button"
                           onClick={() => openEvidenceInspector(m.citationTag)}
                           title={`Inspect provenance for ${m.citationTag}`}
-                          className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-bold text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-200"
+                          className="inline-flex items-center gap-1 rounded-[3px] border border-[#323946] bg-[#13161C] px-1.5 py-0.5 font-semibold text-[#60A5FA] hover:border-[#60A5FA]"
                         >
                           <FileSearch className="h-2.5 w-2.5" />
                           <span>{m.citationTag}</span>
                         </button>
-                        <span className="text-slate-400">
+                        <span className="text-[#A1A8B3]">
                           score {(m.score * 100).toFixed(0)}%
                           {m.mandatoryGuardrail ? " · MANDATORY GUARDRAIL" : ""}
                         </span>
                       </div>
-                      <div className="text-xs font-semibold text-slate-100">{m.heading}</div>
-                      <p className="text-[11px] leading-relaxed text-slate-400">{m.excerpt}</p>
+                      <div className="text-xs font-semibold text-[#F3F4F6]">{m.heading}</div>
+                      <p className="text-[11px] leading-relaxed text-[#A1A8B3]">{m.excerpt}</p>
                     </div>
                   ))}
                 </div>
@@ -1583,7 +1553,7 @@ export function PreventionCenterView({
 
             <div className="space-y-3">
               {data.sopDocuments.map((doc) => (
-                <div key={doc.id} className="tactical-card rounded-xl p-4 space-y-2.5">
+                <div key={doc.id} className="space-y-2.5 rounded-[6px] border border-[#242934] bg-[#13161C] p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -1591,23 +1561,23 @@ export function PreventionCenterView({
                           type="button"
                           onClick={() => openEvidenceInspector(doc.code)}
                           title={`Inspect provenance for ${doc.code} in Evidence Inspector`}
-                          className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-200"
+                          className="inline-flex items-center gap-1 rounded-[3px] border border-[#323946] bg-[#090B0E] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#60A5FA] hover:border-[#60A5FA]"
                         >
                           <BookMarked className="h-2.5 w-2.5" />
                           <span>
                             {doc.code} · v{doc.version}
                           </span>
                         </button>
-                        <span className="rounded border border-slate-800 bg-[#070C10] px-2 py-0.5 font-mono text-[10px] uppercase text-slate-400">
+                        <span className="rounded-[3px] border border-[#242934] bg-[#090B0E] px-2 py-0.5 font-mono text-[10px] uppercase text-[#A1A8B3]">
                           {doc.category}
                         </span>
                         {doc.strictCapInr && (
-                          <span className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-300">
+                          <span className="rounded-[3px] border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2 py-0.5 font-mono text-[10px] text-[#FBBF24]">
                             Strict Cap: ₹{doc.strictCapInr.toLocaleString("en-IN")}
                           </span>
                         )}
                       </div>
-                      <h4 className="mt-1.5 font-display text-sm font-bold text-slate-100">
+                      <h4 className="mt-1.5 text-sm font-semibold text-[#F3F4F6]">
                         {doc.title}
                       </h4>
                     </div>
@@ -1615,7 +1585,7 @@ export function PreventionCenterView({
                       type="button"
                       onClick={() => void handleDeleteSop(doc.id)}
                       title="Delete SOP (Partner/Admin)"
-                      className="rounded-md border border-slate-800 p-1.5 text-slate-500 transition hover:border-rose-500/40 hover:text-rose-400"
+                      className="rounded-[4px] border border-[#242934] p-1.5 text-[#6E7685] transition-colors hover:border-[#EF4444]/40 hover:text-[#F87171]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1625,7 +1595,7 @@ export function PreventionCenterView({
                     {doc.sections.map((sec) => (
                       <div
                         key={sec.sectionId}
-                        className="rounded-lg border border-slate-800/80 bg-[#070C10] p-2.5 text-xs"
+                        className="rounded-[4px] border border-[#242934] bg-[#090B0E] p-2.5 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <button
@@ -1634,7 +1604,7 @@ export function PreventionCenterView({
                               openEvidenceInspector(`${doc.code} §${sec.sectionId}`)
                             }
                             title={`Inspect provenance for ${doc.code} §${sec.sectionId}`}
-                            className="inline-flex items-center gap-1 rounded px-1 py-0.5 font-mono text-[10px] font-semibold text-cyan-300 transition hover:bg-cyan-500/15 hover:text-cyan-200"
+                            className="inline-flex items-center gap-1 rounded-[3px] px-1 py-0.5 font-mono text-[10px] font-semibold text-[#60A5FA] hover:bg-[#1A1F28]"
                           >
                             <FileSearch className="h-2.5 w-2.5 shrink-0 opacity-80" />
                             <span>
@@ -1642,12 +1612,12 @@ export function PreventionCenterView({
                             </span>
                           </button>
                           {sec.mandatoryGuardrail && (
-                            <span className="font-mono text-[9px] uppercase text-amber-400">
+                            <span className="font-mono text-[9px] uppercase text-[#FBBF24]">
                               Strict Guardrail
                             </span>
                           )}
                         </div>
-                        <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        <p className="mt-1 text-[11px] leading-relaxed text-[#A1A8B3]">
                           {sec.body}
                         </p>
                       </div>
@@ -1662,13 +1632,13 @@ export function PreventionCenterView({
           <div className="lg:col-span-5">
             <form
               onSubmit={(e) => void handleSaveSop(e)}
-              className="tactical-card sticky top-4 rounded-xl p-4 space-y-3"
+              className="sticky top-4 space-y-3 rounded-[6px] border border-[#242934] bg-[#13161C] p-4"
             >
-              <div className="flex items-center gap-2 font-display text-sm font-bold text-slate-100">
-                <Plus className="h-4 w-4 text-emerald-400" />
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#F3F4F6]">
+                <Plus className="h-4 w-4 text-[#60A5FA]" />
                 Create or Update Org SOP Policy
               </div>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-[#A1A8B3]">
                 Using an existing SOP code increments its version cleanly. Optional strict INR caps
                 automatically win conflicting policy precedence checks.
               </p>
@@ -1679,14 +1649,14 @@ export function PreventionCenterView({
                   value={sopCode}
                   onChange={(e) => setSopCode(e.target.value)}
                   placeholder="Code (e.g. SOP-FIN-09)"
-                  className="rounded-lg border border-slate-800 bg-[#070C10] px-3 py-2 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                  className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 font-mono text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
                 />
                 <select
                   value={sopCategory}
                   onChange={(e) =>
                     setSopCategory(e.target.value as OrgSopDocument["category"])
                   }
-                  className="rounded-lg border border-slate-800 bg-[#070C10] px-3 py-2 text-xs text-slate-100 focus:border-emerald-500/50 focus:outline-none"
+                  className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 text-xs text-[#F3F4F6] focus:border-[#323946] focus:outline-none"
                 >
                   <option value="payments">Payments</option>
                   <option value="logistics">Logistics</option>
@@ -1702,7 +1672,7 @@ export function PreventionCenterView({
                 value={sopTitle}
                 onChange={(e) => setSopTitle(e.target.value)}
                 placeholder="SOP Document Title"
-                className="w-full rounded-lg border border-slate-800 bg-[#070C10] px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                className="w-full rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
               />
 
               <div className="grid grid-cols-2 gap-2">
@@ -1711,7 +1681,7 @@ export function PreventionCenterView({
                   value={sopSectionId}
                   onChange={(e) => setSopSectionId(e.target.value)}
                   placeholder="Section ID (e.g. 1.1)"
-                  className="rounded-lg border border-slate-800 bg-[#070C10] px-3 py-2 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                  className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 font-mono text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
                 />
                 <input
                   type="number"
@@ -1719,7 +1689,7 @@ export function PreventionCenterView({
                   value={sopCapInr}
                   onChange={(e) => setSopCapInr(e.target.value)}
                   placeholder="Strict Cap INR (optional)"
-                  className="rounded-lg border border-slate-800 bg-[#070C10] px-3 py-2 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                  className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 font-mono text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
                 />
               </div>
 
@@ -1728,7 +1698,7 @@ export function PreventionCenterView({
                 value={sopSectionHeading}
                 onChange={(e) => setSopSectionHeading(e.target.value)}
                 placeholder="Section Heading"
-                className="w-full rounded-lg border border-slate-800 bg-[#070C10] px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                className="w-full rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
               />
 
               <textarea
@@ -1736,7 +1706,7 @@ export function PreventionCenterView({
                 value={sopSectionBody}
                 onChange={(e) => setSopSectionBody(e.target.value)}
                 placeholder="Authoritative SOP guardrail text cited verbatim during triage..."
-                className="w-full rounded-lg border border-slate-800 bg-[#070C10] px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                className="w-full rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
               />
 
               <input
@@ -1744,10 +1714,10 @@ export function PreventionCenterView({
                 value={sopSectionTags}
                 onChange={(e) => setSopSectionTags(e.target.value)}
                 placeholder="Tags (comma-separated: upi, refund, cap)"
-                className="w-full rounded-lg border border-slate-800 bg-[#070C10] px-3 py-2 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                className="w-full rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 font-mono text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
               />
 
-              <label className="flex items-center gap-2 text-xs text-slate-300">
+              <label className="flex items-center gap-2 text-xs text-[#A1A8B3]">
                 <input
                   type="checkbox"
                   checked={sopMandatory}
@@ -1759,7 +1729,7 @@ export function PreventionCenterView({
               <button
                 type="submit"
                 disabled={busyAction === "save_sop"}
-                className="w-full rounded-lg bg-[#10B981] py-2 text-xs font-semibold text-[#05080B] transition hover:bg-[#34D399] disabled:opacity-50"
+                className="w-full rounded-[4px] bg-[#2563EB] py-2 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] disabled:opacity-40"
               >
                 {busyAction === "save_sop" ? "Saving SOP..." : "Persist Org SOP Document"}
               </button>
@@ -1773,14 +1743,14 @@ export function PreventionCenterView({
          ===================================================================== */}
       {activeTab === "multilingual" && (
         <section className="space-y-4">
-          <div className="tactical-card rounded-xl p-4 sm:p-5 space-y-4">
+          <div className="space-y-4 rounded-[6px] border border-[#242934] bg-[#13161C] p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="flex items-center gap-2 font-display text-sm font-bold text-slate-100">
-                  <Globe2 className="h-4 w-4 text-emerald-400" />
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-[#F3F4F6]">
+                  <Globe2 className="h-4 w-4 text-[#60A5FA]" />
                   Multilingual Intake Detector &amp; Dual-Language Draft Workbench
                 </h3>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 text-xs text-[#A1A8B3]">
                   Detects English, Hindi (Devanagari), Hinglish, and Spanish complaints; strips PII,
                   cites org SOP sections, and applies the Honesty Guard so drafts never falsely
                   claim external resolution succeeded.
@@ -1797,7 +1767,7 @@ export function PreventionCenterView({
                       setMlAmount(String(s.amount));
                       setMlCurrency(s.currency);
                     }}
-                    className="rounded-md border border-slate-800 bg-[#070C10] px-2.5 py-1 font-mono text-[10px] text-slate-300 transition hover:border-emerald-500/40 hover:text-emerald-300"
+                    className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-2.5 py-1 font-mono text-[10px] text-[#A1A8B3] transition-colors hover:border-[#323946] hover:text-[#F3F4F6]"
                   >
                     {s.label}
                   </button>
@@ -1811,7 +1781,7 @@ export function PreventionCenterView({
                 value={mlMessage}
                 onChange={(e) => setMlMessage(e.target.value)}
                 placeholder="Paste a customer message in English, Hindi, Hinglish, or Spanish..."
-                className="w-full rounded-lg border border-slate-800 bg-[#070C10] p-3 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                className="w-full rounded-[4px] border border-[#242934] bg-[#090B0E] p-3 text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
               />
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
@@ -1820,19 +1790,19 @@ export function PreventionCenterView({
                   value={mlOrderId}
                   onChange={(e) => setMlOrderId(e.target.value)}
                   placeholder="Order ID"
-                  className="rounded-lg border border-slate-800 bg-[#070C10] px-3 py-2 font-mono text-xs text-slate-100"
+                  className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 font-mono text-xs text-[#F3F4F6] focus:border-[#323946] focus:outline-none"
                 />
                 <input
                   type="number"
                   value={mlAmount}
                   onChange={(e) => setMlAmount(e.target.value)}
                   placeholder="Amount"
-                  className="rounded-lg border border-slate-800 bg-[#070C10] px-3 py-2 font-mono text-xs text-slate-100"
+                  className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 font-mono text-xs text-[#F3F4F6] focus:border-[#323946] focus:outline-none"
                 />
                 <select
                   value={mlCurrency}
                   onChange={(e) => setMlCurrency(e.target.value)}
-                  className="rounded-lg border border-slate-800 bg-[#070C10] px-3 py-2 font-mono text-xs text-slate-100"
+                  className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 font-mono text-xs text-[#F3F4F6] focus:border-[#323946] focus:outline-none"
                 >
                   <option value="INR">INR (₹)</option>
                   <option value="USD">USD ($)</option>
@@ -1840,13 +1810,13 @@ export function PreventionCenterView({
                 <button
                   type="submit"
                   disabled={busyAction === "multilingual"}
-                  className="rounded-lg bg-[#10B981] px-4 py-2 text-xs font-semibold text-[#05080B] hover:bg-[#34D399] disabled:opacity-50"
+                  className="rounded-[4px] bg-[#2563EB] px-4 py-2 text-xs font-medium text-white hover:bg-[#1D4ED8] disabled:opacity-40"
                 >
                   {busyAction === "multilingual" ? "Analyzing..." : "Detect & Draft Replies"}
                 </button>
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-slate-400">
+              <label className="flex items-center gap-2 text-xs text-[#A1A8B3]">
                 <input
                   type="checkbox"
                   checked={mlExternalConfirmed}
@@ -1860,23 +1830,23 @@ export function PreventionCenterView({
 
           {mlResult && (
             <div className="space-y-4">
-              {/* Telemetry Banner */}
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className="tactical-card rounded-xl p-3">
-                  <div className="font-mono text-[10px] uppercase text-slate-500">
+              {/* Telemetry Banner (Unified Strip) */}
+              <div className="grid grid-cols-2 divide-y divide-[#242934] rounded-[6px] border border-[#242934] bg-[#13161C] lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+                <div className="p-3">
+                  <div className="font-mono text-[10px] uppercase text-[#6E7685]">
                     Detected Language
                   </div>
-                  <div className="mt-1 font-display text-sm font-bold text-emerald-300">
+                  <div className="mt-1 text-sm font-semibold text-[#F3F4F6]">
                     {mlResult.dualDraft.detected.label}
                   </div>
-                  <div className="font-mono text-[10px] text-slate-400">
+                  <div className="font-mono text-[10px] text-[#A1A8B3]">
                     Code: {mlResult.dualDraft.detected.language} ·{" "}
                     {Math.round(mlResult.dualDraft.detected.confidence * 100)}% conf
                   </div>
                 </div>
 
-                <div className="tactical-card rounded-xl p-3">
-                  <div className="font-mono text-[10px] uppercase text-slate-500">
+                <div className="p-3">
+                  <div className="font-mono text-[10px] uppercase text-[#6E7685]">
                     Root-Cause Signature
                   </div>
                   <button
@@ -1885,25 +1855,25 @@ export function PreventionCenterView({
                       openEvidenceInspector(mlResult.classification.signature)
                     }
                     title={`Inspect root-cause evidence for ${mlResult.classification.signature}`}
-                    className="mt-1 inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-xs font-bold text-cyan-300 transition hover:border-cyan-400 hover:bg-cyan-500/20 hover:text-cyan-200"
+                    className="mt-1 inline-flex items-center gap-1 rounded-[3px] border border-[#323946] bg-[#090B0E] px-1.5 py-0.5 font-mono text-xs font-semibold text-[#60A5FA] hover:border-[#60A5FA]"
                   >
                     <Eye className="h-3 w-3 shrink-0" />
                     <span>{mlResult.classification.signature}</span>
                   </button>
-                  <div className="mt-1 font-mono text-[10px] text-slate-400">
+                  <div className="mt-1 font-mono text-[10px] text-[#A1A8B3]">
                     Basis: {mlResult.classification.evidenceBasis}
                   </div>
                 </div>
 
-                <div className="tactical-card rounded-xl p-3">
-                  <div className="font-mono text-[10px] uppercase text-slate-500">
+                <div className="p-3">
+                  <div className="font-mono text-[10px] uppercase text-[#6E7685]">
                     Honesty Verification Guard
                   </div>
                   <div
-                    className={`mt-1 flex items-center gap-1 font-mono text-xs font-bold ${
+                    className={`mt-1 flex items-center gap-1 font-mono text-xs font-semibold ${
                       mlResult.dualDraft.externalResolutionVerified
-                        ? "text-emerald-400"
-                        : "text-amber-300"
+                        ? "text-[#4ADE80]"
+                        : "text-[#FBBF24]"
                     }`}
                   >
                     {mlResult.dualDraft.externalResolutionVerified ? (
@@ -1918,16 +1888,16 @@ export function PreventionCenterView({
                       </>
                     )}
                   </div>
-                  <div className="font-mono text-[10px] text-slate-400">
+                  <div className="font-mono text-[10px] text-[#A1A8B3]">
                     Mode: {mlResult.dualDraft.deploymentMode}
                   </div>
                 </div>
 
-                <div className="tactical-card rounded-xl p-3">
-                  <div className="font-mono text-[10px] uppercase text-slate-500">
+                <div className="p-3">
+                  <div className="font-mono text-[10px] uppercase text-[#6E7685]">
                     PII Redacted &amp; SOPs Cited
                   </div>
-                  <div className="mt-1 font-mono text-sm font-bold text-slate-100 tabular-nums">
+                  <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[#F3F4F6]">
                     {mlResult.dualDraft.piiRedactedCount} PII ·{" "}
                     {mlResult.dualDraft.sopCitations.length} SOP(s)
                   </div>
@@ -1938,7 +1908,7 @@ export function PreventionCenterView({
                         type="button"
                         onClick={() => openEvidenceInspector(c.citationTag)}
                         title={`Inspect provenance for ${c.citationTag}`}
-                        className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-200"
+                        className="inline-flex items-center gap-1 rounded-[3px] border border-[#242934] bg-[#090B0E] px-1.5 py-0.5 text-[#60A5FA] hover:border-[#60A5FA]"
                       >
                         <BookMarked className="h-2.5 w-2.5 shrink-0" />
                         <span>{c.citationTag}</span>
@@ -1949,36 +1919,36 @@ export function PreventionCenterView({
               </div>
 
               {mlResult.classification.trapDefeated && (
-                <div className="flex items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+                <div className="flex items-center gap-2 rounded-[4px] border border-[#F59E0B]/35 bg-[#13161C] px-3.5 py-2 text-xs text-[#FBBF24]">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#F59E0B]" />
                   <span>{mlResult.classification.trapDefeated}</span>
                 </div>
               )}
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <div className="tactical-card rounded-xl p-4 space-y-2">
-                  <div className="flex items-center justify-between font-mono text-[10px] uppercase text-emerald-400">
+                <div className="space-y-2 rounded-[6px] border border-[#242934] bg-[#13161C] p-4">
+                  <div className="flex items-center justify-between font-mono text-[10px] uppercase text-[#60A5FA]">
                     <span>Localized Customer Draft ({mlResult.dualDraft.detected.label})</span>
-                    <span>PII-Safe</span>
+                    <span className="text-[#4ADE80]">PII-Safe</span>
                   </div>
-                  <pre className="whitespace-pre-wrap rounded-lg border border-slate-800 bg-[#070C10] p-3 font-sans text-xs leading-relaxed text-slate-200">
+                  <pre className="whitespace-pre-wrap rounded-[4px] border border-[#242934] bg-[#090B0E] p-3 font-sans text-xs leading-relaxed text-[#F3F4F6]">
                     {mlResult.dualDraft.localizedDraft}
                   </pre>
                 </div>
 
-                <div className="tactical-card rounded-xl p-4 space-y-2">
-                  <div className="flex items-center justify-between font-mono text-[10px] uppercase text-cyan-400">
+                <div className="space-y-2 rounded-[6px] border border-[#242934] bg-[#13161C] p-4">
+                  <div className="flex items-center justify-between font-mono text-[10px] uppercase text-[#A1A8B3]">
                     <span>English SRE Mirror Draft</span>
                     <span>Audit Reference</span>
                   </div>
-                  <pre className="whitespace-pre-wrap rounded-lg border border-slate-800 bg-[#070C10] p-3 font-sans text-xs leading-relaxed text-slate-200">
+                  <pre className="whitespace-pre-wrap rounded-[4px] border border-[#242934] bg-[#090B0E] p-3 font-sans text-xs leading-relaxed text-[#F3F4F6]">
                     {mlResult.dualDraft.englishDraft}
                   </pre>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-800 bg-[#070C10] px-4 py-3 text-xs text-slate-400">
-                <strong className="font-mono text-[10px] uppercase text-slate-300">
+              <div className="rounded-[6px] border border-[#242934] bg-[#13161C] px-4 py-3 text-xs text-[#A1A8B3]">
+                <strong className="font-mono text-[10px] uppercase text-[#F3F4F6]">
                   Operator Translation Note:{" "}
                 </strong>
                 {mlResult.dualDraft.operatorTranslationNote}

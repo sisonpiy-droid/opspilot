@@ -2,11 +2,9 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity,
   BarChart3,
   BookOpen,
-  Building2,
-  Clock,
+  ChevronDown,
   Cpu,
   Eye,
   FileText,
@@ -20,9 +18,6 @@ import {
   Search,
   Settings,
   Shield,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
   Webhook,
   X,
 } from "lucide-react";
@@ -138,37 +133,37 @@ function serverModeToProvider(mode: EngineMode): LlmProvider {
 }
 
 const VIEW_LABELS: Record<NavView, string> = {
-  guide: "Control Room",
-  inbox: "Live Incident Inbox",
+  guide: "Console",
+  inbox: "Queue",
   shadow: "Shadow Mode",
   import: "Import / New Ticket",
-  prevention: "Prevention & Modes",
+  prevention: "Prevention",
   policies: "Policy Engine",
   audit: "Audit Ledger",
-  integrations: "Connectors & Hooks",
-  simulation: "Isolated Safety Sim",
+  integrations: "Connectors",
+  simulation: "Safety Sandbox",
   evals: "Research & Evals",
   architecture: "Architecture",
-  settings: "Settings · Org & Google AI",
+  settings: "Settings",
 };
 
 const OPSPILOT_PLATFORM_THEME: PlatformTheme = {
   mode: "dark",
-  accentBg: "bg-emerald-500",
-  accentText: "text-[#05080B]",
-  accentBorder: "border-emerald-500/40",
-  panelBg: "bg-[#070B0F]/95",
-  cardBg: "bg-[#0B1116]",
-  borderColor: "border-emerald-500/20",
-  primaryText: "text-slate-100",
-  mutedText: "text-slate-400",
+  accentBg: "bg-[#2563EB]",
+  accentText: "text-[#F3F4F6]",
+  accentBorder: "border-[#2563EB]",
+  panelBg: "bg-[#13161C]",
+  cardBg: "bg-[#090B0E]",
+  borderColor: "border-[#242934]",
+  primaryText: "text-[#F3F4F6]",
+  mutedText: "text-[#A1A8B3]",
 };
 
 const DEPLOYMENT_MODE_SHORT: Record<DeploymentMode, string> = {
-  observation: "OBSERVE",
-  recommendation: "ADVISE",
-  human_approved: "HITL",
-  authorised_low_risk: "AUTO-CAP",
+  observation: "Shadow",
+  recommendation: "Co-Pilot",
+  human_approved: "Co-Pilot HITL",
+  authorised_low_risk: "Auto-Cap",
 };
 
 export function OpsPilotWorkspace({
@@ -180,10 +175,12 @@ export function OpsPilotWorkspace({
   const [activeView, setActiveView] = useState<NavView>("guide");
   const [hasWorked, setHasWorked] = useState<boolean>(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
   const [uxLayer, setUxLayer] = useState<UxLayer>("operator");
   const [deploymentMode, setDeploymentMode] = useState<DeploymentMode>("human_approved");
+  const moreMenuRef = useRef<HTMLDivElement>(null);
 
   // Queue & Active Incident State — STRICT EMPTY WORKSPACE POLICY: ZERO fake preloaded tickets!
   const [tickets, setTickets] = useState<QueueTicket[]>([]);
@@ -254,16 +251,27 @@ export function OpsPilotWorkspace({
     }
   }, [defaultProvider]);
 
-  // Global Cmd+K / Ctrl+K listener
+  // Global Cmd+K / Ctrl+K listener + close More dropdown on Escape / outside click
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCmdOpen((prev) => !prev);
+      } else if (e.key === "Escape") {
+        setMoreMenuOpen(false);
+      }
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("mousedown", onMouseDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("mousedown", onMouseDown);
+    };
   }, []);
 
   const refreshLiveWorkspaceTickets = useCallback(async () => {
@@ -796,6 +804,7 @@ export function OpsPilotWorkspace({
   const handleNavigate = useCallback((view: NavView) => {
     setActiveView(view);
     setMobileNavOpen(false);
+    setMoreMenuOpen(false);
   }, []);
 
   const awaitingCount = useMemo(
@@ -966,92 +975,135 @@ export function OpsPilotWorkspace({
     },
   ];
 
-  const engineLabel =
-    llmProvider === "local"
-      ? "Local Policy Engine"
-      : `${llmProvider.charAt(0).toUpperCase() + llmProvider.slice(1)} · ${modelName}`;
+  const primaryTabs: Array<{
+    id: NavView;
+    label: string;
+    badge?: string;
+    dot?: "amber" | "clear" | "critical";
+  }> = [
+    { id: "guide", label: "Console" },
+    {
+      id: "inbox",
+      label: "Queue",
+      badge: tickets.length > 0 ? String(tickets.length) : undefined,
+      dot: awaitingCount > 0 ? "amber" : undefined,
+    },
+    { id: "shadow", label: "Shadow" },
+    {
+      id: "policies",
+      label: "Policies",
+      badge: customRulesCount > 0 ? `+${customRulesCount}` : undefined,
+    },
+    { id: "prevention", label: "Prevention" },
+    { id: "integrations", label: "Connectors" },
+    {
+      id: "audit",
+      label: "Audit",
+      badge: auditEntries.length > 0 ? String(auditEntries.length) : undefined,
+    },
+    { id: "simulation", label: "Sandbox" },
+  ];
 
-  const engineShortCode = llmProvider === "local" ? "LOCAL" : "GOOGLE";
+  const secondaryViews: Array<{
+    id: NavView;
+    label: string;
+    meta?: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: "import", label: "Import / New Ticket", meta: "CSV · JSON", icon: Plus },
+    {
+      id: "evals",
+      label: "Research & Evals",
+      meta: `${evalReport.passedCases}/${evalReport.totalCases}`,
+      icon: BarChart3,
+    },
+    { id: "architecture", label: "System Architecture", meta: "7-Node DAG", icon: Network },
+    {
+      id: "settings",
+      label: "Settings & Models",
+      meta: llmProvider === "local" ? "LOCAL" : "GOOGLE",
+      icon: Settings,
+    },
+  ];
+
+  const isSecondaryActive =
+    activeView === "import" ||
+    activeView === "evals" ||
+    activeView === "architecture" ||
+    activeView === "settings";
 
   const brandDisplayName = businessProfile.companyName.trim() || "OpsPilot";
   const isCustomBrand = brandDisplayName.toLowerCase() !== "opspilot";
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#05080B] text-slate-100">
+    <div className="flex h-screen flex-col overflow-hidden bg-[#0C0E12] text-[#F3F4F6]">
       {/* ===================================================================
-          MOBILE SLIDE-OVER NAVIGATION DRAWER (< md)
+          MOBILE SLIDE-OVER NAVIGATION DRAWER (< lg)
          =================================================================== */}
       <div
-        className={`fixed inset-0 z-50 transition-opacity duration-200 md:hidden ${
+        className={`fixed inset-0 z-50 transition-opacity duration-150 lg:hidden ${
           mobileNavOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
         }`}
       >
         <div
-          className="absolute inset-0 bg-[#05080B]/80 backdrop-blur-sm"
+          className="absolute inset-0 bg-black/70"
           onClick={() => setMobileNavOpen(false)}
         />
         <aside
-          className={`relative flex h-full w-[272px] max-w-[84vw] flex-col border-r border-emerald-500/20 bg-[#070B0F] shadow-2xl transition-transform duration-200 ease-out ${
+          className={`relative flex h-full w-[268px] max-w-[84vw] flex-col border-r border-[#242934] bg-[#13161C] transition-transform duration-150 ease-out ${
             mobileNavOpen ? "translate-x-0" : "-translate-x-full"
           }`}
         >
-          <div className="flex h-[52px] items-center justify-between border-b border-emerald-500/15 px-3.5">
+          <div className="flex h-12 items-center justify-between border-b border-[#242934] px-3.5">
             <button
               type="button"
               onClick={() => handleNavigate(hasWorked ? "inbox" : "guide")}
-              className="flex min-w-0 items-center gap-2.5 text-left"
+              className="flex min-w-0 items-center gap-2 text-left"
             >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-emerald-500/35 bg-emerald-500/15 text-emerald-400">
-                <ShieldCheck className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="truncate font-display text-sm font-bold tracking-tight text-slate-100">
-                    {brandDisplayName}
-                  </span>
-                  <span className="shrink-0 rounded border border-emerald-500/25 bg-emerald-500/10 px-1 py-0.5 font-mono text-[9px] font-semibold text-emerald-400">
-                    {businessProfile.defaultCurrency}
-                  </span>
-                </div>
-                <div className="truncate font-mono text-[9px] text-slate-500">
-                  {isCustomBrand ? "Powered by OpsPilot v3.0" : "SRE Command Console v3.0"}
-                </div>
-              </div>
+              <span className="h-2 w-2 shrink-0 rounded-[2px] bg-[#2563EB]" />
+              <span className="truncate text-[13px] font-semibold tracking-[-0.015em] text-[#F3F4F6]">
+                {brandDisplayName}
+              </span>
+              <span className="shrink-0 font-mono text-[10px] text-[#6E7685]">
+                {businessProfile.defaultCurrency}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={() => setMobileNavOpen(false)}
               aria-label="Close navigation menu"
-              className="rounded-md p-1.5 text-slate-400 transition hover:bg-[#101820] hover:text-slate-100"
+              className="rounded-[4px] border border-[#242934] bg-[#090B0E] p-1 text-[#A1A8B3] hover:border-[#323946] hover:text-[#F3F4F6]"
             >
-              <X className="h-4 w-4" />
+              <X className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          {/* Mobile Drawer Telemetry Summary Strip */}
-          <div className="grid grid-cols-3 gap-1.5 border-b border-slate-800/80 bg-[#05080B]/70 px-3 py-2.5 font-mono text-[10px]">
-            <div className="rounded border border-slate-800/90 bg-[#0B1116] px-2 py-1.5 text-center">
-              <div className="text-[9px] uppercase text-slate-500">SLA</div>
-              <div className="mt-0.5 font-semibold tabular-nums text-emerald-400">
-                {liveTelemetry.slaPct.toFixed(1)}%
-              </div>
+          {/* Mobile Status Strip */}
+          <div className="space-y-1.5 border-b border-[#242934] bg-[#090B0E] px-3.5 py-2.5 font-mono text-[10px]">
+            <div className="flex items-center justify-between">
+              <span className="text-[#6E7685]">MODE</span>
+              <span className="inline-flex items-center gap-1.5 text-[#F3F4F6]">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    deploymentMode === "authorised_low_risk" ? "bg-[#22C55E]" : "bg-[#F59E0B]"
+                  }`}
+                />
+                {DEPLOYMENT_MODE_SHORT[deploymentMode]}
+              </span>
             </div>
-            <div className="rounded border border-slate-800/90 bg-[#0B1116] px-2 py-1.5 text-center">
-              <div className="text-[9px] uppercase text-slate-500">HITL</div>
-              <div
-                className={`mt-0.5 font-semibold tabular-nums ${
-                  awaitingCount > 0 ? "text-amber-400" : "text-slate-300"
-                }`}
-              >
-                {awaitingCount}
-              </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[#6E7685]">PAYMENTS</span>
+              <span className="inline-flex items-center gap-1.5 text-[#F3F4F6]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#EF4444]" />
+                Blocked
+              </span>
             </div>
-            <div className="rounded border border-slate-800/90 bg-[#0B1116] px-2 py-1.5 text-center">
-              <div className="text-[9px] uppercase text-slate-500">Mean</div>
-              <div className="mt-0.5 font-semibold tabular-nums text-cyan-400">
-                {liveTelemetry.meanLatencyMs.toFixed(1)}ms
-              </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[#6E7685]">SLA / MEAN</span>
+              <span className="tabular-nums text-[#A1A8B3]">
+                {liveTelemetry.slaPct.toFixed(1)}% · {liveTelemetry.meanLatencyMs.toFixed(1)}ms
+              </span>
             </div>
           </div>
 
@@ -1059,10 +1111,10 @@ export function OpsPilotWorkspace({
           <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
             {navGroups.map((group) => (
               <div key={group.section}>
-                <div className="mb-1.5 px-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <div className="mb-1 px-2 font-mono text-[10px] font-medium uppercase tracking-wider text-[#6E7685]">
                   {group.section}
                 </div>
-                <div className="space-y-1">
+                <div className="space-y-0.5">
                   {group.items.map((item) => {
                     const Icon = item.icon;
                     const active = activeView === item.id;
@@ -1071,37 +1123,23 @@ export function OpsPilotWorkspace({
                         key={item.id}
                         type="button"
                         onClick={() => handleNavigate(item.id)}
-                        className={`relative flex w-full items-center justify-between rounded-lg border px-2.5 py-2 text-xs font-medium transition ${
+                        className={`flex w-full items-center justify-between rounded-[4px] px-2.5 py-1.5 text-[12px] font-medium transition-colors ${
                           active
-                            ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-200 shadow-[0_0_16px_-6px_rgba(16,185,129,0.5)]"
-                            : "border-transparent text-slate-400 hover:border-slate-800/80 hover:bg-[#0B1116] hover:text-slate-100"
+                            ? "bg-[#1A1F28] text-[#F3F4F6]"
+                            : "text-[#A1A8B3] hover:bg-[#1A1F28]/60 hover:text-[#F3F4F6]"
                         }`}
                       >
-                        {active && (
-                          <span
-                            aria-hidden="true"
-                            className="absolute bottom-1.5 left-0 top-1.5 w-[2.5px] rounded-r bg-[#10B981]"
-                          />
-                        )}
-                        <span className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex min-w-0 items-center gap-2">
                           <Icon
-                            className={`h-4 w-4 shrink-0 ${
-                              active ? "text-emerald-400" : "text-slate-400"
+                            className={`h-3.5 w-3.5 shrink-0 ${
+                              active ? "text-[#60A5FA]" : "text-[#6E7685]"
                             }`}
                           />
                           <span className="truncate">{item.label}</span>
                         </span>
 
                         {item.badge && (
-                          <span
-                            className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
-                              item.badgeTone === "amber"
-                                ? "border border-amber-500/35 bg-amber-500/15 text-amber-300"
-                                : item.badgeTone === "emerald"
-                                  ? "border border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                                  : "border border-slate-700/80 bg-[#101820] text-slate-300"
-                            }`}
-                          >
+                          <span className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[#A1A8B3]">
                             {item.badge}
                           </span>
                         )}
@@ -1114,25 +1152,21 @@ export function OpsPilotWorkspace({
           </nav>
 
           {/* Mobile Drawer Engine Footer */}
-          <div className="border-t border-emerald-500/15 p-2.5">
+          <div className="border-t border-[#242934] p-2.5">
             <button
               type="button"
               onClick={() => handleNavigate("settings")}
-              className="flex w-full items-center gap-2.5 rounded-lg border border-slate-800/90 bg-[#0B1116] px-2.5 py-2 text-left transition hover:border-emerald-500/35 hover:bg-[#101820]"
+              className="flex w-full items-center gap-2 rounded-[4px] border border-[#242934] bg-[#090B0E] px-2.5 py-2 text-left transition-colors hover:border-[#323946]"
             >
-              {llmProvider === "local" ? (
-                <Cpu className="h-4 w-4 shrink-0 text-emerald-400" />
-              ) : (
-                <Sparkles className="h-4 w-4 shrink-0 text-emerald-400" />
-              )}
+              <Cpu className="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#10B981]" />
-                  <span className="truncate text-[11px] font-medium text-slate-200">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#22C55E]" />
+                  <span className="truncate text-[11px] font-medium text-[#F3F4F6]">
                     {llmProvider === "local" ? "Local Policy Engine" : llmProvider.toUpperCase()}
                   </span>
                 </div>
-                <div className="truncate font-mono text-[10px] text-slate-500">{modelName}</div>
+                <div className="truncate font-mono text-[10px] text-[#6E7685]">{modelName}</div>
               </div>
             </button>
           </div>
@@ -1140,144 +1174,174 @@ export function OpsPilotWorkspace({
       </div>
 
       {/* ===================================================================
-          PERSISTENT TOP LIVE OPERATIONS TELEMETRY TICKER BAR
+          48PX OPERATIONAL COMMAND BAR (Flat #13161C · 1px #242934)
          =================================================================== */}
-      <header className="z-30 flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-emerald-500/15 bg-[#070C10]/95 px-2.5 backdrop-blur-md sm:px-4">
-        {/* Left: Mobile Hamburger + Brand Mark + SYSTEMS ARMED 5/5 + Live Telemetry Pills */}
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+      <header className="z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#242934] bg-[#13161C] px-3 sm:px-4">
+        {/* Left: Mobile Trigger + Clean Wordmark + Flat Nav Tabs */}
+        <div className="flex h-full min-w-0 items-center gap-2.5">
           <button
             type="button"
             onClick={() => setMobileNavOpen(true)}
             aria-label="Open navigation menu"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-emerald-500/20 bg-[#0B1116] text-slate-200 transition hover:border-emerald-500/40 hover:bg-[#101820] md:hidden"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] border border-[#242934] bg-[#090B0E] text-[#A1A8B3] transition-colors hover:border-[#323946] hover:text-[#F3F4F6] lg:hidden"
           >
-            <Menu className="h-4 w-4" />
+            <Menu className="h-3.5 w-3.5" />
           </button>
 
-          {/* Brand Emblem + Active View Title */}
+          {/* Clean Typographic Wordmark */}
           <button
             type="button"
             onClick={() => handleNavigate(hasWorked ? "inbox" : "guide")}
-            title={`${brandDisplayName} — OpsPilot v3.0`}
-            className="flex min-w-0 items-center gap-2 text-left transition hover:opacity-95"
+            title={`${brandDisplayName} — OpsPilot Incident Operations Console`}
+            className="flex shrink-0 items-center gap-2 text-left"
           >
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-emerald-500/35 bg-emerald-500/15 text-emerald-400 shadow-[0_0_16px_-4px_rgba(16,185,129,0.55)]">
-              <ShieldCheck className="h-4 w-4" />
+            <span className="h-2 w-2 shrink-0 rounded-[2px] bg-[#2563EB]" />
+            <span className="text-[13px] font-semibold tracking-[-0.015em] text-[#F3F4F6]">
+              {brandDisplayName}
+            </span>
+            <span className="hidden font-mono text-[10px] text-[#6E7685] sm:inline">
+              {isCustomBrand ? businessProfile.defaultCurrency : "OPS"}
+            </span>
+          </button>
+
+          <span className="font-mono text-[11px] text-[#6E7685] lg:hidden">/</span>
+          <span className="truncate font-mono text-[11px] text-[#A1A8B3] lg:hidden">
+            {VIEW_LABELS[activeView]}
+          </span>
+
+          <div className="hidden h-4 w-px shrink-0 bg-[#242934] lg:block" />
+
+          {/* Primary Flat Navigation Tabs */}
+          <nav
+            aria-label="Primary console navigation"
+            className="hidden h-full min-w-0 items-center gap-0.5 lg:flex"
+          >
+            {primaryTabs.map((tab) => {
+              const active = activeView === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => handleNavigate(tab.id)}
+                  className={`inline-flex h-12 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-[12px] font-medium transition-colors ${
+                    active
+                      ? "border-[#2563EB] text-[#F3F4F6]"
+                      : "border-transparent text-[#A1A8B3] hover:text-[#F3F4F6]"
+                  }`}
+                >
+                  {tab.dot && (
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        tab.dot === "amber"
+                          ? "bg-[#F59E0B]"
+                          : tab.dot === "critical"
+                            ? "bg-[#EF4444]"
+                            : "bg-[#22C55E]"
+                      }`}
+                    />
+                  )}
+                  <span>{tab.label}</span>
+                  {tab.badge && (
+                    <span className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-1 py-0.2 font-mono text-[10px] leading-tight tabular-nums text-[#A1A8B3]">
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+
+            {/* Secondary System Dropdown (Import · Evals · Architecture · Settings) */}
+            <div ref={moreMenuRef} className="relative h-12">
+              <button
+                type="button"
+                onClick={() => setMoreMenuOpen((v) => !v)}
+                aria-expanded={moreMenuOpen}
+                className={`inline-flex h-12 shrink-0 items-center gap-1 border-b-2 px-2.5 text-[12px] font-medium transition-colors ${
+                  isSecondaryActive
+                    ? "border-[#2563EB] text-[#F3F4F6]"
+                    : "border-transparent text-[#A1A8B3] hover:text-[#F3F4F6]"
+                }`}
+              >
+                <span>{isSecondaryActive ? VIEW_LABELS[activeView] : "System"}</span>
+                <ChevronDown className="h-3 w-3 text-[#6E7685]" />
+              </button>
+
+              {moreMenuOpen && (
+                <div className="absolute left-0 top-12 z-50 w-56 rounded-[6px] border border-[#323946] bg-[#13161C] p-1">
+                  {secondaryViews.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeView === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleNavigate(item.id)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-[4px] px-2.5 py-2 text-left text-[12px] transition-colors ${
+                          active
+                            ? "bg-[#1A1F28] font-medium text-[#F3F4F6]"
+                            : "text-[#A1A8B3] hover:bg-[#1A1F28] hover:text-[#F3F4F6]"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Icon
+                            className={`h-3.5 w-3.5 ${
+                              active ? "text-[#60A5FA]" : "text-[#6E7685]"
+                            }`}
+                          />
+                          <span>{item.label}</span>
+                        </span>
+                        {item.meta && (
+                          <span className="font-mono text-[10px] text-[#6E7685]">{item.meta}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span className="hidden truncate font-display text-sm font-bold tracking-tight text-slate-100 sm:inline">
-                {brandDisplayName}
-              </span>
-              <span className="hidden font-mono text-xs text-slate-600 sm:inline">/</span>
-              <span className="truncate font-mono text-[11px] font-medium text-emerald-400 sm:text-xs">
-                {VIEW_LABELS[activeView]}
-              </span>
-            </div>
-          </button>
+          </nav>
+        </div>
 
-          {/* Pulsing Green SYSTEMS ARMED 5/5 Indicator */}
-          <button
-            type="button"
-            onClick={() => handleNavigate("policies")}
-            title="All 5 Defense-in-Depth Guardrail Layers Armed — Click to inspect Policy Engine"
-            className="hidden items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300 transition hover:border-emerald-500/50 hover:bg-emerald-500/15 md:inline-flex"
-          >
-            <span className="armed-dot h-2 w-2 shrink-0 rounded-full bg-[#10B981]" />
-            <span>SYSTEMS ARMED 5/5</span>
-          </button>
-
-          {/* Active Safe Deployment Mode Pill (clickable to Prevention & Modes) */}
-          <button
-            type="button"
-            onClick={() => handleNavigate("prevention")}
-            title={`Active Server-Persisted Deployment Mode: ${deploymentMode} — Click to switch mode or inspect systemic clusters`}
-            className={`hidden items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider transition xl:inline-flex ${
-              deploymentMode === "authorised_low_risk"
-                ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
-                : deploymentMode === "human_approved"
-                  ? "border-amber-500/35 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
-                  : "border-cyan-500/35 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20"
-            }`}
-          >
-            <GitMerge className="h-3 w-3" />
-            <span>MODE: {DEPLOYMENT_MODE_SHORT[deploymentMode]}</span>
-          </button>
-
-          {/* Live Telemetry Ticker Strip: SLA % · Pending HITL · Mean Triage ms */}
-          <div className="hidden items-center gap-1.5 font-mono text-[11px] lg:flex">
-            <div
-              title="Live Queue SLA Compliance"
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-800/90 bg-[#0B1116] px-2 py-1"
+        {/* Right: Inline Status Strip (Deployment Mode + Payment Actions) · Cmd+K · Action */}
+        <div className="flex shrink-0 items-center gap-2">
+          {/* Crisp Inline Status Strip */}
+          <div className="hidden items-center gap-3 border-r border-[#242934] pr-3 font-mono text-[11px] xl:flex">
+            <button
+              type="button"
+              onClick={() => handleNavigate("prevention")}
+              title={`Active Deployment Mode: ${deploymentMode} — Click to switch posture`}
+              className="inline-flex items-center gap-1.5 text-[#A1A8B3] transition-colors hover:text-[#F3F4F6]"
             >
-              <Activity className="h-3 w-3 text-emerald-400" />
-              <span className="text-[10px] text-slate-500">SLA</span>
-              <span className="font-semibold tabular-nums text-emerald-400">
-                {liveTelemetry.slaPct.toFixed(1)}%
-              </span>
-            </div>
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  deploymentMode === "authorised_low_risk" ? "bg-[#22C55E]" : "bg-[#F59E0B]"
+                }`}
+              />
+              <span className="hidden 2xl:inline text-[#6E7685]">Mode:</span>
+              <span className="text-[#F3F4F6]">{DEPLOYMENT_MODE_SHORT[deploymentMode]}</span>
+            </button>
 
             <button
               type="button"
-              onClick={() => handleNavigate("inbox")}
-              title="Tickets awaiting Human-in-the-Loop review"
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 transition ${
-                awaitingCount > 0
-                  ? "border-amber-500/40 bg-amber-500/15 text-amber-300 shadow-[0_0_14px_-4px_rgba(245,158,11,0.45)] hover:bg-amber-500/20"
-                  : "border-slate-800/90 bg-[#0B1116] text-slate-400 hover:border-emerald-500/30 hover:text-slate-200"
-              }`}
+              onClick={() => handleNavigate("policies")}
+              title="Payment & refund execution is permanently blocked — analysis & flagging only"
+              className="inline-flex items-center gap-1.5 text-[#A1A8B3] transition-colors hover:text-[#F3F4F6]"
             >
-              <ShieldAlert
-                className={`h-3 w-3 ${awaitingCount > 0 ? "text-amber-400" : "text-slate-500"}`}
-              />
-              <span className="text-[10px] uppercase">HITL</span>
-              <span className="font-semibold tabular-nums">{awaitingCount}</span>
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#EF4444]" />
+              <span className="hidden 2xl:inline text-[#6E7685]">Payment Actions:</span>
+              <span className="2xl:hidden text-[#6E7685]">Pay:</span>
+              <span className="text-[#F3F4F6]">Blocked</span>
             </button>
-
-            <div
-              title={
-                liveTelemetry.triagedCount > 0
-                  ? `Mean latency across ${liveTelemetry.triagedCount} live triaged ticket(s)`
-                  : "Mean triage latency (28-case eval baseline)"
-              }
-              className="hidden items-center gap-1.5 rounded-md border border-slate-800/90 bg-[#0B1116] px-2 py-1 xl:inline-flex"
-            >
-              <Clock className="h-3 w-3 text-cyan-400" />
-              <span className="text-[10px] text-slate-500">MEAN</span>
-              <span className="font-semibold tabular-nums text-cyan-300">
-                {liveTelemetry.meanLatencyMs.toFixed(1)}ms
-              </span>
-            </div>
           </div>
-        </div>
-
-        {/* Right Controls: Brand & Currency Pill · Cmd+K · Auto-Triage · + New Ticket */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={() => handleNavigate("settings")}
-            title="Configure brand identity, default currency, reply tone & LLM engine"
-            className="hidden items-center gap-1.5 rounded-md border border-slate-800/90 bg-[#0B1116] px-2.5 py-1.5 text-xs text-slate-200 transition hover:border-emerald-500/40 hover:bg-[#101820] lg:inline-flex"
-          >
-            <Building2 className="h-3.5 w-3.5 text-emerald-400" />
-            <span className="max-w-[120px] truncate font-medium">
-              {isCustomBrand ? brandDisplayName : "Customize Brand"}
-            </span>
-            <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-400">
-              {businessProfile.defaultCurrency}
-            </span>
-          </button>
 
           <button
             type="button"
             onClick={() => setCmdOpen(true)}
             aria-label="Open command palette"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-800/90 bg-[#0B1116] px-2 py-1.5 text-xs text-slate-400 transition hover:border-emerald-500/35 hover:bg-[#101820] hover:text-slate-100 sm:px-2.5"
+            className="inline-flex h-7 items-center gap-1.5 rounded-[4px] border border-[#242934] bg-[#090B0E] px-2 text-[11px] text-[#A1A8B3] transition-colors hover:border-[#323946] hover:text-[#F3F4F6]"
           >
-            <Search className="h-3.5 w-3.5 text-emerald-400/80" />
-            <span className="hidden 2xl:inline">Command...</span>
-            <kbd className="rounded border border-slate-700/90 bg-[#070C10] px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-              ⌘K
-            </kbd>
+            <Search className="h-3 w-3 text-[#6E7685]" />
+            <kbd className="font-mono text-[10px] text-[#A1A8B3]">⌘K</kbd>
           </button>
 
           {pendingCount > 0 && activeView === "inbox" && (
@@ -1285,143 +1349,45 @@ export function OpsPilotWorkspace({
               type="button"
               disabled={isBatchRunning || isRunning}
               onClick={handleBatchAutoTriage}
-              className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-50"
+              className="inline-flex h-7 items-center gap-1.5 rounded-[4px] border border-[#323946] bg-[#1A1F28] px-2.5 text-[12px] font-medium text-[#F3F4F6] transition-colors hover:border-[#60A5FA] disabled:opacity-50"
             >
-              <Play className="h-3 w-3 fill-current" />
-              <span className="hidden sm:inline">Auto-Triage ({pendingCount})</span>
+              <Play className="h-3 w-3 fill-current text-[#60A5FA]" />
+              <span className="hidden sm:inline">Triage ({pendingCount})</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={() => handleNavigate("import")}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[#10B981] px-2.5 py-1.5 text-xs font-semibold text-[#05080B] shadow-[0_0_18px_-4px_rgba(16,185,129,0.6)] transition hover:bg-[#34D399] sm:px-3"
+            className="inline-flex h-7 items-center gap-1 rounded-[4px] bg-[#2563EB] px-2.5 text-[12px] font-medium text-white transition-colors hover:bg-[#1D4ED8]"
           >
-            <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+            <Plus className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">New Ticket</span>
           </button>
         </div>
       </header>
 
       {/* ===================================================================
-          BODY SHELL: SLIM TACTICAL ICON-LABEL RAIL + MAIN MICRO-GRID VIEWPORT
+          MAIN VIEWPORT (Flat Neutral Obsidian #0C0E12)
          =================================================================== */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Compact Slim Tactical Icon-Label Rail (w-[76px], #070B0F, md+) */}
-        <aside className="hidden w-[76px] shrink-0 flex-col justify-between border-r border-emerald-500/15 bg-[#070B0F] md:flex">
-          <nav
-            aria-label="Primary console navigation"
-            className="flex-1 space-y-2 overflow-y-auto px-1.5 py-2.5"
-          >
-            {navGroups.map((group, gIdx) => (
-              <div
-                key={group.section}
-                className={gIdx > 0 ? "space-y-1 border-t border-slate-800/80 pt-2" : "space-y-1"}
-              >
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeView === item.id;
-                  const showGuideDot = item.id === "guide" && !hasWorked && !active;
-
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      title={item.label}
-                      onClick={() => handleNavigate(item.id)}
-                      className={`group relative flex w-full flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 text-center transition ${
-                        active
-                          ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300 shadow-[0_0_16px_-4px_rgba(16,185,129,0.45)]"
-                          : "border-transparent text-slate-400 hover:border-slate-800/90 hover:bg-[#0B1116] hover:text-slate-100"
-                      }`}
-                    >
-                      {active && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute bottom-2 left-0 top-2 w-[2.5px] rounded-r bg-[#10B981] shadow-[0_0_8px_rgba(16,185,129,0.8)]"
-                        />
-                      )}
-                      <Icon
-                        className={`h-4 w-4 shrink-0 transition ${
-                          active ? "text-emerald-400" : "text-slate-400 group-hover:text-slate-200"
-                        }`}
-                      />
-                      <span className="w-full truncate font-mono text-[9.5px] font-medium tracking-tight">
-                        {item.shortLabel}
-                      </span>
-
-                      {item.railBadge && (
-                        <span
-                          className={`absolute right-0.5 top-0.5 min-w-[14px] rounded-full px-1 font-mono text-[8px] font-bold leading-[12px] tabular-nums ${
-                            item.badgeTone === "amber"
-                              ? "border border-amber-400/50 bg-[#F59E0B] text-[#05080B] shadow-[0_0_10px_rgba(245,158,11,0.5)]"
-                              : item.badgeTone === "emerald"
-                                ? "border border-emerald-500/40 bg-emerald-500/20 text-emerald-300"
-                                : "border border-slate-700 bg-[#101820] text-slate-200"
-                          }`}
-                        >
-                          {item.railBadge}
-                        </span>
-                      )}
-
-                      {showGuideDot && (
-                        <span
-                          aria-hidden="true"
-                          className="armed-dot absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[#10B981]"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </nav>
-
-          {/* Rail Footer: Active Inference Engine Status */}
-          <div className="border-t border-emerald-500/15 p-1.5">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {errorMsg && (
+          <div className="flex items-center justify-between border-b border-[#EF4444]/30 bg-[#13161C] px-4 py-2 font-mono text-[11px] text-[#F87171]">
+            <span className="inline-flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#EF4444]" />
+              {errorMsg}
+            </span>
             <button
               type="button"
-              onClick={() => handleNavigate("settings")}
-              title={`Active Inference Engine: ${engineLabel}`}
-              className={`flex w-full flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 transition ${
-                activeView === "settings"
-                  ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
-                  : "border-slate-800/80 bg-[#0B1116] text-slate-400 hover:border-emerald-500/35 hover:text-slate-100"
-              }`}
+              onClick={() => setErrorMsg(null)}
+              className="text-[11px] text-[#A1A8B3] underline hover:text-[#F3F4F6]"
             >
-              <div className="relative">
-                {llmProvider === "local" ? (
-                  <Cpu className="h-4 w-4 text-emerald-400" />
-                ) : (
-                  <Sparkles className="h-4 w-4 text-emerald-400" />
-                )}
-                <span className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-[#10B981]" />
-              </div>
-              <span className="font-mono text-[9px] font-semibold uppercase tracking-wider text-emerald-400/90">
-                {engineShortCode}
-              </span>
+              Dismiss
             </button>
           </div>
-        </aside>
+        )}
 
-        {/* Right Main Viewport Column */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          {/* Global Error Strip */}
-          {errorMsg && (
-            <div className="flex items-center justify-between border-b border-rose-500/35 bg-rose-500/15 px-4 py-2 font-mono text-xs text-rose-300">
-              <span>{errorMsg}</span>
-              <button
-                type="button"
-                onClick={() => setErrorMsg(null)}
-                className="text-[11px] underline hover:opacity-80"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-
-          {/* Active Tactical Carbon Micro-Grid Surface */}
-          <main className="tactical-grid-bg min-h-0 flex-1 overflow-y-auto pb-24">
+        <main className="min-h-0 flex-1 overflow-y-auto bg-[#0C0E12] pb-24">
             {activeView === "guide" && (
               <HowToUseView
                 businessProfile={businessProfile}
@@ -1532,7 +1498,6 @@ export function OpsPilotWorkspace({
               />
             )}
           </main>
-        </div>
       </div>
 
       {/* Cmd+K Command Palette */}

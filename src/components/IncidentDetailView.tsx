@@ -68,28 +68,28 @@ const GUARDRAIL_LAYERS: Array<{
 function severityPillClass(sev: SeverityLevel): string {
   switch (sev) {
     case "P0":
-      return "border-rose-500/40 bg-rose-500/15 text-rose-400";
+      return "border-[#EF4444]/35 bg-[#EF4444]/10 text-[#F87171]";
     case "P1":
-      return "border-amber-500/40 bg-amber-500/15 text-amber-400";
+      return "border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[#FBBF24]";
     case "P2":
-      return "border-cyan-500/30 bg-cyan-500/10 text-cyan-300";
+      return "border-[#2563EB]/40 bg-[#2563EB]/10 text-[#60A5FA]";
     default:
-      return "border-slate-700 bg-[#101820] text-slate-300";
+      return "border-[#242934] bg-[#090B0E] text-[#A1A8B3]";
   }
 }
 
 function statusMeta(status: TriageSession["status"]): { label: string; dot: string; text: string } {
   switch (status) {
     case "RESOLVED":
-      return { label: "Auto-Resolved", dot: "bg-[#10B981]", text: "text-emerald-400" };
+      return { label: "Auto-Resolved", dot: "bg-[#22C55E]", text: "text-[#4ADE80]" };
     case "AWAITING_APPROVAL":
-      return { label: "Awaiting Approval", dot: "bg-[#F59E0B]", text: "text-amber-400" };
+      return { label: "Awaiting Approval", dot: "bg-[#F59E0B]", text: "text-[#FBBF24]" };
     case "BLOCKED_SAFE":
-      return { label: "Security Blocked", dot: "bg-[#F43F5E]", text: "text-rose-400" };
+      return { label: "Security Blocked", dot: "bg-[#EF4444]", text: "text-[#F87171]" };
     case "ROLLED_BACK":
-      return { label: "Rolled Back", dot: "bg-[#06B6D4]", text: "text-cyan-400" };
+      return { label: "Rolled Back", dot: "bg-[#60A5FA]", text: "text-[#60A5FA]" };
     case "REJECTED":
-      return { label: "Rejected", dot: "bg-slate-400", text: "text-slate-400" };
+      return { label: "Rejected", dot: "bg-[#6E7685]", text: "text-[#A1A8B3]" };
   }
 }
 
@@ -100,7 +100,7 @@ function renderHighlightedReply(text: string) {
       return (
         <span
           key={idx}
-          className="mx-0.5 inline-flex items-center gap-1 rounded border border-rose-500/35 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[11px] font-medium text-rose-400"
+          className="mx-0.5 inline-flex items-center gap-1 rounded-[3px] border border-[#EF4444]/30 bg-[#EF4444]/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#F87171]"
         >
           <Lock className="h-2.5 w-2.5" />
           {part}
@@ -165,9 +165,9 @@ export function IncidentDetailView({
   if (!ticket) {
     return (
       <div className="flex h-full min-h-[420px] flex-col items-center justify-center p-8 text-center">
-        <Shield className="mb-3 h-7 w-7 text-slate-600" />
-        <p className="font-display text-sm font-semibold text-slate-200">No Incident Selected</p>
-        <p className="mt-1 text-xs text-slate-500">
+        <Shield className="mb-3 h-6 w-6 text-[#6E7685]" />
+        <p className="text-sm font-semibold text-[#F3F4F6]">No Incident Selected</p>
+        <p className="mt-1 text-xs text-[#6E7685]">
           Choose a ticket from the queue or import CSV/JSON tickets to start autonomous triage.
         </p>
       </div>
@@ -177,24 +177,24 @@ export function IncidentDetailView({
   // Pre-triage view for PENDING tickets in the queue
   if (!session) {
     return (
-      <div ref={detailRef} className="mx-auto max-w-4xl space-y-5 p-6">
-        <div className="detail-panel flex flex-wrap items-start justify-between gap-4 border-b border-slate-800/90 pb-4">
+      <div ref={detailRef} className="mx-auto max-w-4xl space-y-4 p-5 sm:p-6">
+        <div className="detail-panel flex flex-wrap items-start justify-between gap-4 border-b border-[#242934] pb-4">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-              <span className="inline-flex items-center gap-1.5 text-slate-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-slate-500" />
+              <span className="inline-flex items-center gap-1.5 text-[#A1A8B3]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#6E7685]" />
                 PENDING TRIAGE
               </span>
-              <span className="text-slate-600">·</span>
-              <span className="text-slate-400">{ticket.input.orderId ?? ticket.id}</span>
-              <span className="rounded border border-slate-800 bg-[#0B1116] px-1.5 py-0.5 text-[10px] uppercase text-slate-400">
+              <span className="text-[#6E7685]">·</span>
+              <span className="text-[#A1A8B3]">{ticket.input.orderId ?? ticket.id}</span>
+              <span className="rounded-[4px] border border-[#242934] bg-[#13161C] px-1.5 py-0.5 text-[10px] uppercase text-[#A1A8B3]">
                 {ticket.input.channel ?? "intercom"}
               </span>
             </div>
-            <h1 className="mt-2 font-display text-lg font-bold tracking-tight text-slate-50">
+            <h1 className="mt-2 text-lg font-semibold tracking-[-0.015em] text-[#F3F4F6]">
               {ticket.input.title}
             </h1>
-            <p className="mt-1 font-mono text-xs text-slate-400">
+            <p className="mt-1 font-mono text-xs text-[#6E7685]">
               Requester: {ticket.input.customerEmail ?? "unknown"}
               {ticket.input.paymentId ? ` · Payment: ${ticket.input.paymentId}` : ""}
             </p>
@@ -204,7 +204,7 @@ export function IncidentDetailView({
             type="button"
             disabled={isRunning}
             onClick={() => onRunTicket(ticket)}
-            className="inline-flex items-center gap-2 rounded-md bg-[#10B981] px-4 py-2 text-xs font-semibold text-[#05080B] transition hover:bg-emerald-400 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] disabled:opacity-50"
           >
             {isRunning ? (
               <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -215,17 +215,17 @@ export function IncidentDetailView({
           </button>
         </div>
 
-        <div className="detail-panel tactical-card rounded-lg p-5">
-          <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+        <div className="detail-panel rounded-[6px] border border-[#242934] bg-[#13161C] p-4">
+          <div className="mb-2 font-mono text-[10px] font-medium uppercase tracking-wider text-[#6E7685]">
             Inbound Escalation Payload
           </div>
-          <p className="text-sm leading-relaxed text-slate-200">{ticket.input.message}</p>
+          <p className="rounded-[4px] border border-[#242934] bg-[#090B0E] p-3 text-xs leading-relaxed text-[#F3F4F6]">
+            {ticket.input.message}
+          </p>
         </div>
 
-        <div className="detail-panel rounded-lg border border-slate-800/80 bg-[#0B1116]/75 p-4 text-xs text-slate-400">
-          Running autonomous triage will invoke all 6 parallel investigation tools, correlate
-          multi-customer blast radius, synthesize dry-run diffs &amp; rollback endpoints, and
-          enforce your active 5-layer enterprise guardrail policy.
+        <div className="detail-panel rounded-[6px] border border-[#242934] bg-[#13161C] px-4 py-3 text-xs text-[#A1A8B3]">
+          Running autonomous triage invokes all 6 parallel investigation tools, correlates multi-customer blast radius, synthesizes dry-run diffs &amp; rollback plans, and enforces the active 5-layer guardrail policy.
         </div>
       </div>
     );
@@ -247,16 +247,16 @@ export function IncidentDetailView({
     : [];
 
   return (
-    <div ref={detailRef} className="mx-auto max-w-5xl space-y-5 p-6">
+    <div ref={detailRef} className="mx-auto max-w-5xl space-y-4 p-5 sm:p-6">
       {/* =====================================================================
           1. TOP-PINNED INCIDENT HEADER
          ===================================================================== */}
-      <div className="detail-panel border-b border-slate-800/90 pb-4">
+      <div className="detail-panel border-b border-[#242934] pb-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
               <span
-                className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${severityPillClass(session.classification.severity)}`}
+                className={`rounded-[3px] border px-1.5 py-0.5 text-[10px] font-semibold ${severityPillClass(session.classification.severity)}`}
               >
                 {session.classification.severity}
               </span>
@@ -264,32 +264,32 @@ export function IncidentDetailView({
                 <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
                 {st.label}
               </span>
-              <span className="text-slate-600">·</span>
-              <span className="text-slate-300">{session.postMortem.incidentId}</span>
-              <span className="text-slate-600">·</span>
-              <span className="text-cyan-400/90">{session.traceId}</span>
+              <span className="text-[#6E7685]">·</span>
+              <span className="text-[#F3F4F6]">{session.postMortem.incidentId}</span>
+              <span className="text-[#6E7685]">·</span>
+              <span className="text-[#60A5FA]">{session.traceId}</span>
             </div>
 
-            <h1 className="mt-2 font-display text-lg font-bold tracking-tight text-slate-50">
+            <h1 className="mt-2 text-lg font-semibold tracking-[-0.015em] text-[#F3F4F6]">
               {session.input.title}
             </h1>
 
-            <div className="mt-2 flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-400">
+            <div className="mt-1.5 flex flex-wrap items-center gap-3 font-mono text-[11px] text-[#A1A8B3]">
               <span className="inline-flex items-center gap-1">
-                <Radar className="h-3 w-3 text-cyan-400" />
+                <Radar className="h-3 w-3 text-[#60A5FA]" />
                 {session.blastRadius.affectedAccountsCount === 1
                   ? "Isolated (1 acct)"
                   : `${session.blastRadius.affectedAccountsCount} accts · ₹${session.blastRadius.estimatedRevenueAtRiskInr.toLocaleString("en-IN")} at risk`}
               </span>
-              <span className="text-slate-700">·</span>
+              <span className="text-[#6E7685]">·</span>
               <span>Churn Risk {session.classification.churnRiskScore}/100</span>
-              <span className="text-slate-700">·</span>
+              <span className="text-[#6E7685]">·</span>
               <span className="inline-flex items-center gap-1">
-                <Clock className="h-3 w-3 text-emerald-400" />
+                <Clock className="h-3 w-3 text-[#6E7685]" />
                 SLA {session.classification.slaTargetMinutes}m · {session.metrics.totalLatencyMs}ms
               </span>
-              <span className="text-slate-700">·</span>
-              <span>{session.modelName ?? session.mode}</span>
+              <span className="text-[#6E7685]">·</span>
+              <span className="text-[#6E7685]">{session.modelName ?? session.mode}</span>
             </div>
           </div>
 
@@ -298,10 +298,10 @@ export function IncidentDetailView({
             <button
               type="button"
               onClick={onToggleTelemetry}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 showTelemetry
-                  ? "border-cyan-500/45 bg-cyan-500/15 text-cyan-300"
-                  : "border-slate-800 bg-[#0B1116] text-slate-200 hover:border-emerald-500/35 hover:bg-[#101820]"
+                  ? "border-[#2563EB] bg-[#2563EB]/15 text-[#60A5FA]"
+                  : "border-[#242934] bg-[#13161C] text-[#F3F4F6] hover:border-[#323946] hover:bg-[#1A1F28]"
               }`}
             >
               <Activity className="h-3.5 w-3.5" />
@@ -318,7 +318,7 @@ export function IncidentDetailView({
                 )
               }
               title="Export Blameless SEV Post-Mortem Markdown"
-              className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#0B1116] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/35 hover:bg-[#101820]"
+              className="inline-flex items-center gap-1 rounded-[4px] border border-[#242934] bg-[#13161C] px-2.5 py-1.5 text-xs font-medium text-[#A1A8B3] transition-colors hover:border-[#323946] hover:bg-[#1A1F28] hover:text-[#F3F4F6]"
             >
               <Download className="h-3.5 w-3.5" />
               SEV .md
@@ -334,7 +334,7 @@ export function IncidentDetailView({
                 )
               }
               title="Export Linear Issue JSON"
-              className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#0B1116] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/35 hover:bg-[#101820]"
+              className="inline-flex items-center gap-1 rounded-[4px] border border-[#242934] bg-[#13161C] px-2.5 py-1.5 text-xs font-medium text-[#A1A8B3] transition-colors hover:border-[#323946] hover:bg-[#1A1F28] hover:text-[#F3F4F6]"
             >
               <FileCode2 className="h-3.5 w-3.5" />
               Linear
@@ -344,7 +344,7 @@ export function IncidentDetailView({
               type="button"
               onClick={onOpenWebhooks}
               title="Dispatch Escalation Webhook"
-              className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#0B1116] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/35 hover:bg-[#101820]"
+              className="inline-flex items-center gap-1 rounded-[4px] border border-[#242934] bg-[#13161C] px-2.5 py-1.5 text-xs font-medium text-[#A1A8B3] transition-colors hover:border-[#323946] hover:bg-[#1A1F28] hover:text-[#F3F4F6]"
             >
               <Webhook className="h-3.5 w-3.5" />
             </button>
@@ -354,7 +354,7 @@ export function IncidentDetailView({
               disabled={isRunning}
               onClick={() => onRunTicket(ticket)}
               title="Re-run triage with active policy config"
-              className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#0B1116] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/35 hover:bg-[#101820] disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-[4px] border border-[#242934] bg-[#13161C] px-2.5 py-1.5 text-xs font-medium text-[#A1A8B3] transition-colors hover:border-[#323946] hover:bg-[#1A1F28] hover:text-[#F3F4F6] disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isRunning ? "animate-spin" : ""}`} />
             </button>
@@ -363,68 +363,66 @@ export function IncidentDetailView({
       </div>
 
       {/* =====================================================================
-          2. INLINE HITL APPROVAL BAR (Pinned when paused)
+          2. INLINE HITL APPROVAL BAR
          ===================================================================== */}
       {session.hitlPreview && (
-        <div className="detail-panel tactical-card-amber rounded-lg p-4">
+        <div className="detail-panel rounded-[6px] border border-[#F59E0B]/40 bg-[#13161C] p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-amber-400" />
-                <span className="font-mono text-xs font-bold text-amber-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#F59E0B]" />
+                <span className="font-mono text-xs font-semibold text-[#FBBF24]">
                   HUMAN APPROVAL REQUIRED · {session.hitlPreview.triggerRule}
                 </span>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-200">
+              <p className="mt-1.5 text-xs leading-relaxed text-[#A1A8B3]">
                 {session.hitlPreview.riskSummary}
               </p>
             </div>
             <div className="text-right font-mono">
-              <div className="font-display text-lg font-bold tabular-nums text-slate-50">
+              <div className="text-lg font-semibold tabular-nums text-[#F3F4F6]">
                 {currencySymbol}
                 {session.hitlPreview.amount.toLocaleString("en-IN")}
               </div>
-              <div className="text-[10px] text-slate-400">
+              <div className="text-[10px] text-[#6E7685]">
                 Cap: {currencySymbol}
                 {session.hitlPreview.threshold.toLocaleString("en-IN")}
               </div>
             </div>
           </div>
 
-          {/* Ledger Before -> After + Rollback Armed */}
-          <div className="mt-3 grid grid-cols-1 gap-2 rounded-md border border-slate-800 bg-[#070C10] p-3 font-mono text-[11px] md:grid-cols-3">
+          <div className="mt-3 grid grid-cols-1 gap-2 rounded-[4px] border border-[#242934] bg-[#090B0E] p-3 font-mono text-[11px] md:grid-cols-3">
             <div>
-              <div className="text-[10px] text-slate-500">LEDGER BEFORE</div>
-              <div className="mt-0.5 text-slate-200">{session.hitlPreview.ledgerBefore}</div>
+              <div className="text-[10px] text-[#6E7685]">LEDGER BEFORE</div>
+              <div className="mt-0.5 text-[#F3F4F6]">{session.hitlPreview.ledgerBefore}</div>
             </div>
             <div>
-              <div className="text-[10px] text-slate-500">LEDGER AFTER</div>
-              <div className="mt-0.5 text-emerald-400">{session.hitlPreview.ledgerAfter}</div>
+              <div className="text-[10px] text-[#6E7685]">LEDGER AFTER</div>
+              <div className="mt-0.5 text-[#4ADE80]">{session.hitlPreview.ledgerAfter}</div>
             </div>
             <div>
-              <div className="text-[10px] text-slate-500">ARMED ROLLBACK</div>
-              <div className="mt-0.5 truncate text-cyan-400">
+              <div className="text-[10px] text-[#6E7685]">ARMED ROLLBACK</div>
+              <div className="mt-0.5 truncate text-[#60A5FA]">
                 {session.hitlPreview.rollbackPlan.rollbackMethod}{" "}
                 {session.hitlPreview.rollbackPlan.rollbackEndpoint}
               </div>
             </div>
           </div>
 
-          {/* Inline Controls */}
-          <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-12">
+          <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-12">
             <input
               type="text"
               value={operatorName}
               onChange={(e) => setOperatorName(e.target.value)}
               placeholder="Operator name"
-              className="rounded-md border border-slate-800 bg-[#05080B] px-2.5 py-1.5 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none md:col-span-3"
+              className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-2.5 py-1.5 text-xs text-[#F3F4F6] focus:border-[#323946] focus:outline-none md:col-span-3"
             />
             <input
               type="text"
               value={operatorNote}
               onChange={(e) => setOperatorNote(e.target.value)}
               placeholder="Audit rationale note..."
-              className="rounded-md border border-slate-800 bg-[#05080B] px-2.5 py-1.5 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none md:col-span-4"
+              className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-2.5 py-1.5 text-xs text-[#F3F4F6] focus:border-[#323946] focus:outline-none md:col-span-4"
             />
             <div className="flex items-center gap-1.5 md:col-span-5 md:justify-end">
               <input
@@ -432,7 +430,7 @@ export function IncidentDetailView({
                 value={modifiedAmount}
                 onChange={(e) => setModifiedAmount(e.target.value)}
                 aria-label="Modified payout amount"
-                className="w-24 rounded-md border border-slate-800 bg-[#05080B] px-2 py-1.5 font-mono text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
+                className="w-24 rounded-[4px] border border-[#242934] bg-[#090B0E] px-2 py-1.5 font-mono text-xs text-[#F3F4F6] focus:border-[#323946] focus:outline-none"
               />
               <button
                 type="button"
@@ -444,7 +442,7 @@ export function IncidentDetailView({
                     operatorNote,
                   })
                 }
-                className="inline-flex items-center gap-1 rounded-md bg-[#10B981] px-3 py-1.5 text-xs font-semibold text-[#05080B] transition hover:bg-emerald-400 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-[4px] bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] disabled:opacity-50"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Approve
@@ -460,7 +458,7 @@ export function IncidentDetailView({
                     modifiedAmount: Number(modifiedAmount),
                   })
                 }
-                className="rounded-md border border-slate-700 bg-[#101820] px-2.5 py-1.5 text-xs font-medium text-slate-100 transition hover:bg-[#15202B] disabled:opacity-50"
+                className="rounded-[4px] border border-[#323946] bg-[#1A1F28] px-2.5 py-1.5 text-xs font-medium text-[#F3F4F6] transition-colors hover:border-[#60A5FA] disabled:opacity-50"
               >
                 Modify
               </button>
@@ -474,7 +472,7 @@ export function IncidentDetailView({
                     operatorNote,
                   })
                 }
-                className="inline-flex items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/15 px-2.5 py-1.5 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/25 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-[4px] border border-[#EF4444]/35 bg-[#EF4444]/10 px-2.5 py-1.5 text-xs font-medium text-[#F87171] transition-colors hover:bg-[#EF4444]/20 disabled:opacity-50"
               >
                 <XCircle className="h-3.5 w-3.5" />
                 Reject
@@ -485,47 +483,44 @@ export function IncidentDetailView({
       )}
 
       {/* =====================================================================
-          3. EXECUTIVE BRIEF (Tactical Carbon Cards)
+          3. EXECUTIVE BRIEF & GUARDRAILS
          ===================================================================== */}
       <div className="space-y-4">
         {/* Root Cause & 4-Step Causal Chain */}
-        <div className="detail-panel tactical-card rounded-lg p-4">
-          <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
-            Executive Root Cause Brief
+        <div className="detail-panel rounded-[6px] border border-[#242934] bg-[#13161C] p-4">
+          <div className="mb-1.5 font-mono text-[10px] font-medium uppercase tracking-wider text-[#6E7685]">
+            Root Cause Brief
           </div>
-          <p className="text-sm leading-relaxed text-slate-100">{session.rootCause}</p>
+          <p className="text-[13px] leading-relaxed text-[#F3F4F6]">{session.rootCause}</p>
 
-          <div className="mt-4 grid grid-cols-1 gap-2.5 md:grid-cols-4">
+          <div className="mt-3.5 grid grid-cols-1 divide-y divide-[#242934] rounded-[4px] border border-[#242934] bg-[#090B0E] md:grid-cols-4 md:divide-x md:divide-y-0">
             {[
               { label: "1. Trigger", val: session.causalChain.trigger },
               { label: "2. Cascade", val: session.causalChain.cascadingFailure },
               { label: "3. Impact", val: session.causalChain.customerImpact },
               { label: "4. Blast Radius", val: session.causalChain.blastRadius },
             ].map((step) => (
-              <div
-                key={step.label}
-                className="rounded-md border border-slate-800/90 bg-[#070C10] p-3"
-              >
-                <div className="font-mono text-[10px] font-semibold uppercase text-cyan-400/90">
+              <div key={step.label} className="p-3">
+                <div className="font-mono text-[10px] font-medium uppercase text-[#60A5FA]">
                   {step.label}
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-slate-300">{step.val}</p>
+                <p className="mt-1 text-xs leading-relaxed text-[#A1A8B3]">{step.val}</p>
               </div>
             ))}
           </div>
         </div>
 
         {/* 5-Layer Defense-in-Depth Strip */}
-        <div className="detail-panel tactical-card rounded-lg p-4">
+        <div className="detail-panel rounded-[6px] border border-[#242934] bg-[#13161C] p-4">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              <span className="font-display text-xs font-bold uppercase tracking-wider text-slate-100">
+              <ShieldCheck className="h-4 w-4 text-[#22C55E]" />
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#F3F4F6]">
                 5-Layer Guardrail Verdict
               </span>
             </div>
-            <span className="font-mono text-[10px] text-slate-500">
-              Click any layer to inspect rule evidence
+            <span className="font-mono text-[10px] text-[#6E7685]">
+              Select layer to inspect rule evidence
             </span>
           </div>
 
@@ -535,30 +530,30 @@ export function IncidentDetailView({
               const isSelected = selectedLayer === g.layer;
               const dot =
                 status === "BLOCKED"
-                  ? "bg-[#F43F5E]"
+                  ? "bg-[#EF4444]"
                   : status === "HITL_GATE" || status === "REDACTED"
                     ? "bg-[#F59E0B]"
-                    : "bg-[#10B981]";
+                    : "bg-[#22C55E]";
               const statusText =
                 status === "BLOCKED"
-                  ? "text-rose-400"
+                  ? "text-[#F87171]"
                   : status === "HITL_GATE" || status === "REDACTED"
-                    ? "text-amber-400"
-                    : "text-emerald-400";
+                    ? "text-[#FBBF24]"
+                    : "text-[#4ADE80]";
 
               return (
                 <button
                   key={g.layer}
                   type="button"
                   onClick={() => setSelectedLayer(isSelected ? null : g.layer)}
-                  className={`rounded-md border p-2.5 text-left transition ${
+                  className={`rounded-[4px] border p-2.5 text-left transition-colors ${
                     isSelected
-                      ? "border-emerald-500/50 bg-[#101820]"
-                      : "border-slate-800/90 bg-[#070C10] hover:border-slate-700 hover:bg-[#101820]"
+                      ? "border-[#2563EB] bg-[#1A1F28]"
+                      : "border-[#242934] bg-[#090B0E] hover:border-[#323946] hover:bg-[#1A1F28]"
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-100">{g.shortName}</span>
+                    <span className="text-xs font-medium text-[#F3F4F6]">{g.shortName}</span>
                     <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
                   </div>
                   <div className={`mt-1 font-mono text-[10px] font-semibold ${statusText}`}>
@@ -570,13 +565,13 @@ export function IncidentDetailView({
           </div>
 
           {layerChecksToShow.length > 0 && (
-            <div className="mt-3 space-y-1.5 border-t border-slate-800/80 pt-3">
+            <div className="mt-3 space-y-1.5 border-t border-[#242934] pt-3">
               {layerChecksToShow.map((chk) => (
                 <div
                   key={chk.id}
-                  className="rounded-md border border-slate-800/80 bg-[#05080B] px-3 py-2 font-mono text-[11px] text-slate-200"
+                  className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-2 font-mono text-[11px] text-[#F3F4F6]"
                 >
-                  <span className="text-cyan-400">[v{chk.planVersion} · {chk.status}]</span>{" "}
+                  <span className="text-[#60A5FA]">[v{chk.planVersion} · {chk.status}]</span>{" "}
                   {chk.message}
                 </div>
               ))}
@@ -585,31 +580,31 @@ export function IncidentDetailView({
         </div>
 
         {/* Remediation Actions + Live Rollback */}
-        <div className="detail-panel tactical-card rounded-lg p-4">
+        <div className="detail-panel rounded-[6px] border border-[#242934] bg-[#13161C] p-4">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Wrench className="h-4 w-4 text-emerald-400" />
-              <span className="font-display text-xs font-bold uppercase tracking-wider text-slate-100">
+              <Wrench className="h-4 w-4 text-[#60A5FA]" />
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#F3F4F6]">
                 Remediation Actions ({session.actions.length})
               </span>
             </div>
-            <span className="font-mono text-[10px] text-slate-500">
+            <span className="font-mono text-[10px] text-[#6E7685]">
               Plan v{session.planVersions}
               {session.plannerRetries > 0 ? ` · ${session.plannerRetries} self-correction retry` : ""}
             </span>
           </div>
 
-          <div className="divide-y divide-slate-800/70 rounded-md border border-slate-800/90 bg-[#070C10]">
+          <div className="divide-y divide-[#242934] rounded-[4px] border border-[#242934] bg-[#090B0E]">
             {session.actions.map((action) => {
               const isExpanded = Boolean(expandedActionIds[action.id]);
               const canRollback = action.status === "EXECUTED" && action.rollbackPlan.supported;
               const statusDot =
                 action.status === "EXECUTED"
-                  ? "bg-[#10B981]"
+                  ? "bg-[#22C55E]"
                   : action.status === "BLOCKED" || action.status === "REJECTED"
-                    ? "bg-[#F43F5E]"
+                    ? "bg-[#EF4444]"
                     : action.status === "ROLLED_BACK"
-                      ? "bg-[#06B6D4]"
+                      ? "bg-[#60A5FA]"
                       : "bg-[#F59E0B]";
 
               return (
@@ -623,24 +618,24 @@ export function IncidentDetailView({
                       className="flex min-w-0 flex-1 items-center gap-2 text-left"
                     >
                       {isExpanded ? (
-                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#6E7685]" />
                       ) : (
-                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#6E7685]" />
                       )}
                       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDot}`} />
-                      <span className="truncate text-xs font-medium text-slate-100">
+                      <span className="truncate text-xs font-medium text-[#F3F4F6]">
                         {action.title}
                       </span>
-                      <span className="rounded border border-slate-800 bg-[#0B1116] px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">
+                      <span className="rounded-[3px] border border-[#242934] bg-[#13161C] px-1.5 py-0.5 font-mono text-[10px] text-[#60A5FA]">
                         {action.tool}
                       </span>
-                      <span className="font-mono text-[10px] text-slate-500">
+                      <span className="font-mono text-[10px] text-[#6E7685]">
                         v{action.planVersion}
                       </span>
                     </button>
 
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] text-slate-400">{action.status}</span>
+                      <span className="font-mono text-[10px] text-[#A1A8B3]">{action.status}</span>
                       {canRollback && (
                         <button
                           type="button"
@@ -653,7 +648,7 @@ export function IncidentDetailView({
                               targetActionId: action.id,
                             })
                           }
-                          className="inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-400 transition hover:bg-amber-500/25 disabled:opacity-40"
+                          className="inline-flex items-center gap-1 rounded-[4px] border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#FBBF24] transition-colors hover:bg-[#F59E0B]/20 disabled:opacity-40"
                         >
                           <Undo2 className="h-3 w-3" />
                           Simulate Rollback
@@ -663,18 +658,18 @@ export function IncidentDetailView({
                   </div>
 
                   {action.guardrailNote && (
-                    <div className="mt-1.5 pl-6 font-mono text-[11px] text-slate-400">
+                    <div className="mt-1.5 pl-6 font-mono text-[11px] text-[#A1A8B3]">
                       {action.guardrailNote}
                     </div>
                   )}
 
                   {isExpanded && (
                     <div className="mt-3 grid grid-cols-1 gap-2.5 pl-6 md:grid-cols-2">
-                      <div className="rounded border border-slate-800 bg-[#0B1116] p-2.5">
-                        <div className="mb-1 font-mono text-[10px] uppercase text-slate-500">
+                      <div className="rounded-[4px] border border-[#242934] bg-[#13161C] p-2.5">
+                        <div className="mb-1 font-mono text-[10px] uppercase text-[#6E7685]">
                           Pre-Flight Dry-Run Diff · {action.dryRunDiff.resource}
                         </div>
-                        <pre className="overflow-x-auto font-mono text-[10px] text-slate-300">
+                        <pre className="overflow-x-auto font-mono text-[10px] text-[#A1A8B3]">
                           {JSON.stringify(
                             { before: action.dryRunDiff.before, after: action.dryRunDiff.after },
                             null,
@@ -682,11 +677,11 @@ export function IncidentDetailView({
                           )}
                         </pre>
                       </div>
-                      <div className="rounded border border-slate-800 bg-[#0B1116] p-2.5">
-                        <div className="mb-1 font-mono text-[10px] uppercase text-slate-500">
+                      <div className="rounded-[4px] border border-[#242934] bg-[#13161C] p-2.5">
+                        <div className="mb-1 font-mono text-[10px] uppercase text-[#6E7685]">
                           {action.rollbackReceipt ? "Rollback Receipt" : "Armed Rollback Plan"}
                         </div>
-                        <pre className="overflow-x-auto font-mono text-[10px] text-slate-300">
+                        <pre className="overflow-x-auto font-mono text-[10px] text-[#A1A8B3]">
                           {JSON.stringify(
                             action.rollbackReceipt ?? {
                               action: action.rollbackPlan.rollbackAction,
@@ -707,28 +702,29 @@ export function IncidentDetailView({
         </div>
 
         {/* Sanitized Customer Reply Preview */}
-        <div className="detail-panel tactical-card rounded-lg p-4">
+        <div className="detail-panel rounded-[6px] border border-[#242934] bg-[#13161C] p-4">
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <MessageSquare className="h-4 w-4 text-emerald-400" />
-              <span className="font-display text-xs font-bold uppercase tracking-wider text-slate-100">
+              <MessageSquare className="h-4 w-4 text-[#60A5FA]" />
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#F3F4F6]">
                 Sanitized Customer Communication ({session.customerReply.channel})
               </span>
             </div>
-            <span className="font-mono text-[10px] text-emerald-400">
+            <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-[#4ADE80]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#22C55E]" />
               {session.metrics.piiRedactedCount > 0
                 ? `${session.metrics.piiRedactedCount} PII token(s) redacted`
                 : "PII verified clean"}
             </span>
           </div>
-          <div className="whitespace-pre-wrap rounded-md border border-slate-800/90 bg-[#070C10] p-3 text-xs leading-relaxed text-slate-200">
+          <div className="whitespace-pre-wrap rounded-[4px] border border-[#242934] bg-[#090B0E] p-3 text-xs leading-relaxed text-[#F3F4F6]">
             {renderHighlightedReply(session.customerReply.finalReply)}
           </div>
         </div>
       </div>
 
       {/* =====================================================================
-          4. 1-CLICK EXPANSION: OPENTELEMETRY WATERFALL + 7-NODE DAG + TOOLS
+          4. OPENTELEMETRY WATERFALL + 7-NODE DAG + TOOLS
          ===================================================================== */}
       {showTelemetry ? (
         <div className="space-y-4">
@@ -736,20 +732,20 @@ export function IncidentDetailView({
           <RemediationDagV3 session={session} />
 
           {/* 6-Tool Parallel Investigation Evidence */}
-          <div className="tactical-card-cyan rounded-lg p-4">
+          <div className="rounded-[6px] border border-[#242934] bg-[#13161C] p-4">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <ShieldAlert className="h-4 w-4 text-cyan-400" />
-                <span className="font-display text-xs font-bold uppercase tracking-wider text-slate-100">
+                <ShieldAlert className="h-4 w-4 text-[#60A5FA]" />
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#F3F4F6]">
                   6-Tool Parallel Investigation Evidence
                 </span>
               </div>
-              <span className="font-mono text-[10px] text-slate-500">
+              <span className="font-mono text-[10px] text-[#6E7685]">
                 Promise.all parallel execution
               </span>
             </div>
 
-            <div className="divide-y divide-slate-800/70 rounded-md border border-slate-800/90 bg-[#070C10]">
+            <div className="divide-y divide-[#242934] rounded-[4px] border border-[#242934] bg-[#090B0E]">
               {session.toolCalls.map((tc) => {
                 const open = Boolean(expandedToolIds[tc.id]);
                 return (
@@ -763,26 +759,26 @@ export function IncidentDetailView({
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         {open ? (
-                          <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+                          <ChevronDown className="h-3.5 w-3.5 text-[#6E7685]" />
                         ) : (
-                          <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
+                          <ChevronRight className="h-3.5 w-3.5 text-[#6E7685]" />
                         )}
                         <span
                           className={`h-1.5 w-1.5 rounded-full ${
-                            tc.status === "WARN" ? "bg-[#F59E0B]" : "bg-[#10B981]"
+                            tc.status === "WARN" ? "bg-[#F59E0B]" : "bg-[#22C55E]"
                           }`}
                         />
-                        <span className="font-mono text-xs text-slate-100">{tc.tool}</span>
-                        <span className="truncate font-mono text-[10px] text-slate-500">
+                        <span className="font-mono text-xs text-[#F3F4F6]">{tc.tool}</span>
+                        <span className="truncate font-mono text-[10px] text-[#6E7685]">
                           {tc.evidenceTag}
                         </span>
                       </div>
-                      <span className="font-mono text-[11px] text-cyan-400">
+                      <span className="font-mono text-[11px] text-[#A1A8B3]">
                         {tc.latencyMs}ms
                       </span>
                     </button>
                     {open && (
-                      <pre className="mt-2.5 ml-6 max-h-56 overflow-auto rounded border border-slate-800 bg-[#0B1116] p-2.5 font-mono text-[10px] text-slate-300">
+                      <pre className="mt-2.5 ml-6 max-h-56 overflow-auto rounded-[4px] border border-[#242934] bg-[#13161C] p-2.5 font-mono text-[10px] text-[#A1A8B3]">
                         {JSON.stringify({ request: tc.request, response: tc.response }, null, 2)}
                       </pre>
                     )}
@@ -796,21 +792,21 @@ export function IncidentDetailView({
         <button
           type="button"
           onClick={onToggleTelemetry}
-          className="detail-panel tactical-card-cyan flex w-full items-center justify-between rounded-lg px-4 py-3 text-left transition hover:bg-[#101820]"
+          className="detail-panel flex w-full items-center justify-between rounded-[6px] border border-[#242934] bg-[#13161C] px-4 py-3 text-left transition-colors hover:border-[#323946] hover:bg-[#1A1F28]"
         >
           <div className="flex items-center gap-2.5">
-            <GitBranch className="h-4 w-4 text-cyan-400" />
+            <GitBranch className="h-4 w-4 text-[#60A5FA]" />
             <div>
-              <div className="font-display text-xs font-semibold text-slate-100">
+              <div className="text-xs font-semibold text-[#F3F4F6]">
                 Expand OpenTelemetry Span Waterfall &amp; 7-Node Remediation DAG
               </div>
-              <div className="font-mono text-[11px] text-slate-400">
+              <div className="font-mono text-[11px] text-[#6E7685]">
                 {session.traceId} · {session.otelSpans?.length ?? 14} spans · 6 tool responses ·{" "}
                 {session.metrics.totalTokens} tokens (${session.metrics.estimatedCostUsd.toFixed(5)})
               </div>
             </div>
           </div>
-          <ArrowRight className="h-4 w-4 text-cyan-400" />
+          <ArrowRight className="h-4 w-4 text-[#60A5FA]" />
         </button>
       )}
     </div>

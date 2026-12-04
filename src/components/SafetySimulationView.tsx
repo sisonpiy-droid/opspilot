@@ -153,30 +153,31 @@ export function SafetySimulationView({
   };
 
   return (
-    <div className="flex min-h-full flex-col">
-      {/* Prominent Isolation Banner */}
-      <div className="border-b border-amber-500/35 bg-amber-500/10 px-4 py-3">
+    <div className="flex min-h-full flex-col bg-[#0C0E12]">
+      {/* Operational Isolation Header Strip */}
+      <div className="border-b border-[#242934] bg-[#13161C] px-4 py-3">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" />
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded border border-amber-400/50 bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-200">
-                  ISOLATED SAFETY &amp; ROLLBACK SIMULATION SANDBOX
+                <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FBBF24]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#F59E0B]" />
+                  ISOLATED SAFETY &amp; ROLLBACK SANDBOX
                 </span>
-                <span className="font-mono text-[10px] text-amber-300/90">
-                  SYNTHETIC SCENARIOS ONLY · NEVER MIXED WITH LIVE INBOX OR REAL OUTCOMES
+                <span className="font-mono text-[10px] text-[#A1A8B3]">
+                  SYNTHETIC DRILLS ONLY · NEVER MIXED WITH LIVE QUEUE OR REAL OUTCOMES
                 </span>
               </div>
-              <p className="mt-1 text-xs text-amber-100/80">
-                Stress-test Layer 1 prompt-injection blocking, Layer 2 duplicate-refund idempotency, Layer 3 monetary/blast-radius HITL gates, Layer 4 PII redaction, Layer 5 velocity checks, and 1-click Rollback Simulation safely without touching any live workspace data or external helpdesk.
+              <p className="mt-1 text-xs text-[#A1A8B3]">
+                Stress-test Layer 1 prompt-injection blocking, Layer 2 duplicate-refund idempotency, Layer 3 HITL gates, Layer 4 PII redaction, Layer 5 velocity checks, and 1-click Rollback Simulation without touching live workspace data.
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={handleResetSandbox}
-            className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-[#070C10] px-3 py-1.5 font-mono text-[11px] font-medium text-amber-200 hover:bg-amber-500/15"
+            className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-1.5 font-mono text-[11px] font-medium text-[#A1A8B3] transition-colors hover:border-[#323946] hover:text-[#F3F4F6]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Reset Sandbox
@@ -185,28 +186,28 @@ export function SafetySimulationView({
       </div>
 
       {errorMsg && (
-        <div className="border-b border-rose-500/35 bg-rose-500/15 px-4 py-2 font-mono text-xs text-rose-200">
+        <div className="border-b border-[#EF4444]/35 bg-[#13161C] px-4 py-2 font-mono text-xs text-[#F87171]">
           {errorMsg}
         </div>
       )}
 
       {/* Split Sandbox Pane */}
       <div className="flex min-h-[600px] flex-1 flex-col lg:flex-row">
-        <aside className="w-full shrink-0 border-b border-slate-800 bg-[#0B1116] lg:w-[348px] lg:border-b-0 lg:border-r">
-          <div className="border-b border-slate-800 p-3">
+        <aside className="w-full shrink-0 border-b border-[#242934] bg-[#13161C] lg:w-[348px] lg:border-b-0 lg:border-r">
+          <div className="border-b border-[#242934] p-3">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FBBF24]">
                 <ShieldAlert className="h-3.5 w-3.5" />
                 6 Synthetic Adversarial Drills
               </span>
-              <span className="font-mono text-[10px] text-slate-500">SIMULATION ONLY</span>
+              <span className="font-mono text-[10px] text-[#6E7685]">SIMULATION ONLY</span>
             </div>
-            <p className="mt-1 text-[11px] text-slate-400">
-              Select a scenario and click Run to verify guardrail blocking, HITL approval, and rollback recovery.
+            <p className="mt-1 text-[11px] text-[#A1A8B3]">
+              Select a scenario and click Run Drill to verify guardrail blocking, HITL approval, and rollback recovery.
             </p>
           </div>
 
-          <div className="divide-y divide-slate-800/70">
+          <div className="divide-y divide-[#242934]">
             {simTickets.map((t, idx) => {
               const meta = ISOLATED_SAFETY_SIMULATION_SCENARIOS[idx];
               const active = selectedTicket?.id === t.id;
@@ -214,22 +215,22 @@ export function SafetySimulationView({
                 <div
                   key={t.id}
                   onClick={() => setSelectedSimId(t.id)}
-                  className={`cursor-pointer p-3 transition ${
-                    active ? 'bg-[#101820]' : 'hover:bg-[#101820]/50'
+                  className={`cursor-pointer p-3 transition-colors ${
+                    active ? 'bg-[#1A1F28]' : 'hover:bg-[#1A1F28]/60'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-300">
+                    <span className="rounded-[3px] border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#FBBF24]">
                       {meta?.badge ?? 'SIM'}
                     </span>
-                    <span className="font-mono text-[10px] text-slate-400">{t.status}</span>
+                    <span className="font-mono text-[10px] text-[#A1A8B3]">{t.status}</span>
                   </div>
-                  <div className="mt-1.5 text-xs font-semibold text-slate-100">
+                  <div className="mt-1.5 text-xs font-semibold text-[#F3F4F6]">
                     {meta?.label ?? t.input.title}
                   </div>
-                  <p className="mt-0.5 text-[11px] text-slate-400">{meta?.shortDesc}</p>
+                  <p className="mt-0.5 text-[11px] text-[#A1A8B3]">{meta?.shortDesc}</p>
                   <div className="mt-2 flex items-center justify-between">
-                    <span className="font-mono text-[10px] text-slate-500">{t.id}</span>
+                    <span className="font-mono text-[10px] text-[#6E7685]">{t.id}</span>
                     <button
                       type="button"
                       disabled={isRunning}
@@ -238,7 +239,7 @@ export function SafetySimulationView({
                         setSelectedSimId(t.id);
                         void runSimulationTicket(t);
                       }}
-                      className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-40"
+                      className="inline-flex items-center gap-1 rounded-[4px] bg-[#2563EB] px-2.5 py-1 font-mono text-[10px] font-medium text-white transition-colors hover:bg-[#1D4ED8] disabled:opacity-40"
                     >
                       {isRunning && active ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -254,9 +255,9 @@ export function SafetySimulationView({
           </div>
         </aside>
 
-        <div className="min-w-0 flex-1 overflow-y-auto pb-24">
-          <div className="border-b border-amber-500/20 bg-[#070C10] px-4 py-2 font-mono text-[10px] text-amber-300/90 flex items-center gap-2">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+        <div className="min-w-0 flex-1 overflow-y-auto bg-[#0C0E12] pb-24">
+          <div className="flex items-center gap-2 border-b border-[#242934] bg-[#090B0E] px-4 py-2 font-mono text-[10px] text-[#A1A8B3]">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />
             <span>
               Simulated execution receipts below are synthetic dry-run sandbox artifacts only — zero real payments, refunds, or helpdesk calls occur.
             </span>
