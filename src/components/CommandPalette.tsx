@@ -9,8 +9,11 @@ import {
   CornerDownLeft,
   Download,
   FileText,
+  FlaskConical,
   GitMerge,
+  Home,
   Inbox,
+  LineChart,
   Network,
   Play,
   Plus,
@@ -22,6 +25,7 @@ import {
 import type { QueueTicket } from "@/lib/agent/types.ts";
 
 export type NavView =
+  | "home"
   | "guide"
   | "inbox"
   | "shadow"
@@ -29,6 +33,7 @@ export type NavView =
   | "prevention"
   | "policies"
   | "audit"
+  | "analytics"
   | "integrations"
   | "simulation"
   | "evals"
@@ -155,11 +160,23 @@ export function CommandPalette({
 
     const nav: CommandItem[] = [
       {
+        id: "nav-home",
+        group: "Navigation",
+        label: "Home",
+        sublabel: "Calm overview and interactive safety pipeline walkthrough",
+        shortcut: "G O",
+        icon: Home,
+        onSelect: () => {
+          onNavigate("home");
+          onClose();
+        },
+      },
+      {
         id: "nav-guide",
         group: "Navigation",
-        label: "How to Use / Quickstart Guide",
-        sublabel: "5-step walkthrough, capability matrix & guardrail reference",
-        shortcut: "G H",
+        label: "Console",
+        sublabel: "Run a live ticket, check the runbook, and view live status",
+        shortcut: "G C",
         icon: BookOpen,
         onSelect: () => {
           onNavigate("guide");
@@ -169,9 +186,9 @@ export function CommandPalette({
       {
         id: "nav-inbox",
         group: "Navigation",
-        label: "Live Incident Inbox",
-        sublabel: "Real connected or imported workspace tickets (starts empty)",
-        shortcut: "G I",
+        label: "Queue",
+        sublabel: "Live workspace tickets waiting for triage or approval",
+        shortcut: "G Q",
         icon: Inbox,
         onSelect: () => {
           onNavigate("inbox");
@@ -179,10 +196,34 @@ export function CommandPalette({
         },
       },
       {
+        id: "nav-policies",
+        group: "Navigation",
+        label: "Safety Rules",
+        sublabel: "Edit review limits, privacy masking rules, and custom guards",
+        shortcut: "G R",
+        icon: Shield,
+        onSelect: () => {
+          onNavigate("policies");
+          onClose();
+        },
+      },
+      {
+        id: "nav-simulation",
+        group: "Navigation",
+        label: "Sandbox",
+        sublabel: "Practice tricky escalations and rollback drills without affecting live tickets",
+        shortcut: "G B",
+        icon: FlaskConical,
+        onSelect: () => {
+          onNavigate("simulation");
+          onClose();
+        },
+      },
+      {
         id: "nav-shadow",
         group: "Navigation",
-        label: "Shadow Mode (Read-Only)",
-        sublabel: "Counterfactual evaluation across EN/HI/Hinglish/regional tickets — 0 mutations",
+        label: "Shadow Mode",
+        sublabel: "Read-only ticket review with zero outbound messages",
         shortcut: "G S",
         icon: Activity,
         onSelect: () => {
@@ -191,33 +232,10 @@ export function CommandPalette({
         },
       },
       {
-        id: "nav-simulation",
-        group: "Navigation",
-        label: "Isolated Safety & Rollback Simulation Sandbox",
-        sublabel: "Synthetic adversarial & rollback drills — strictly isolated from live inbox",
-        icon: Shield,
-        onSelect: () => {
-          onNavigate("simulation");
-          onClose();
-        },
-      },
-      {
-        id: "nav-business",
-        group: "Navigation",
-        label: "Customize for Your Business",
-        sublabel: "Set company name, currency (INR/USD/EUR/GBP), reply tone & starter templates",
-        icon: Building2,
-        onSelect: () => {
-          onNavigate("settings");
-          onClose();
-        },
-      },
-      {
         id: "nav-prevention",
         group: "Navigation",
-        label: "Prevention & Deployment Modes",
-        sublabel: "4-mode safe switcher, root-cause clusters, Org SOP KB & multilingual drafts",
-        shortcut: "G R",
+        label: "Prevention",
+        sublabel: "Deployment posture, recurring issue clusters, and team SOPs",
         icon: GitMerge,
         onSelect: () => {
           onNavigate("prevention");
@@ -225,22 +243,21 @@ export function CommandPalette({
         },
       },
       {
-        id: "nav-policies",
+        id: "nav-integrations",
         group: "Navigation",
-        label: "Policy & Guardrail Engine",
-        sublabel: "Edit caps, custom prompt-injection patterns & PII regex rules",
-        shortcut: "G P",
-        icon: Shield,
+        label: "Connectors",
+        sublabel: "Helpdesk integrations and Slack, PagerDuty, or Linear webhooks",
+        icon: Webhook,
         onSelect: () => {
-          onNavigate("policies");
+          onNavigate("integrations");
           onClose();
         },
       },
       {
         id: "nav-audit",
         group: "Navigation",
-        label: "Audit Ledger",
-        sublabel: "Immutable compliance event stream",
+        label: "Audit Log",
+        sublabel: "Full history of triage checks, approvals, and rule updates",
         shortcut: "G A",
         icon: FileText,
         onSelect: () => {
@@ -249,21 +266,21 @@ export function CommandPalette({
         },
       },
       {
-        id: "nav-integrations",
+        id: "nav-analytics",
         group: "Navigation",
-        label: "Integrations & Webhooks",
-        sublabel: "SSRF-guarded Slack, PagerDuty & Linear dispatch",
-        icon: Webhook,
+        label: "Analytics",
+        sublabel: "Live queue outcomes, guardrail coverage, and measured team impact",
+        icon: LineChart,
         onSelect: () => {
-          onNavigate("integrations");
+          onNavigate("analytics");
           onClose();
         },
       },
       {
         id: "nav-evals",
         group: "Navigation",
-        label: "Research & Evals",
-        sublabel: "28-case adversarial benchmark & 3-way ablation matrix",
+        label: "Evals",
+        sublabel: "Safety test suite and guardrail benchmark breakdown",
         icon: BarChart3,
         onSelect: () => {
           onNavigate("evals");
@@ -273,8 +290,8 @@ export function CommandPalette({
       {
         id: "nav-arch",
         group: "Navigation",
-        label: "System Architecture",
-        sublabel: "7-node loop, 5-layer guardrails & OpenTelemetry pipeline",
+        label: "Architecture",
+        sublabel: "Pipeline stages, safety layers, and tracing overview",
         icon: Network,
         onSelect: () => {
           onNavigate("architecture");
@@ -282,10 +299,21 @@ export function CommandPalette({
         },
       },
       {
+        id: "nav-business",
+        group: "Navigation",
+        label: "Workspace & Business Profile",
+        sublabel: "Set company name, currency, reply tone, and starter templates",
+        icon: Building2,
+        onSelect: () => {
+          onNavigate("settings");
+          onClose();
+        },
+      },
+      {
         id: "nav-settings",
         group: "Navigation",
-        label: "Model Settings",
-        sublabel: "Configure Gemini, OpenAI, Anthropic or Local Policy Engine",
+        label: "Settings",
+        sublabel: "Configure models, business defaults, and workspace exports",
         icon: Settings,
         onSelect: () => {
           onNavigate("settings");
@@ -365,32 +393,30 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 px-4 pt-[12vh]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 px-4 pt-[12vh] backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl overflow-hidden rounded-[6px] border border-[#323946] bg-[#13161C]"
+        className="menu-pop w-full max-w-xl overflow-hidden rounded-[10px] border border-[#323946] bg-[#13161C] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_28px_70px_-24px_rgba(0,0,0,0.85)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2.5 border-b border-[#242934] px-3.5 py-2.5">
+        <div className="flex items-center gap-2.5 border-b border-[#242934] px-3.5 py-3">
           <Search className="h-4 w-4 text-[#60A5FA]" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to incident, run batch triage, edit policies, or configure models..."
+            placeholder="Jump to a view, open a ticket, edit safety rules, or export logs..."
             className="w-full bg-transparent text-[13px] text-[#F3F4F6] placeholder-[#6E7685] focus:outline-none"
           />
-          <kbd className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-1.5 py-0.5 font-mono text-[10px] text-[#A1A8B3]">
-            ESC
-          </kbd>
+          <kbd className="kbd-cap kbd-cap-sm">ESC</kbd>
         </div>
 
         <div className="max-h-[420px] overflow-y-auto p-1.5">
           {filtered.length === 0 ? (
             <div className="py-10 text-center text-xs text-[#6E7685]">
-              No matching incidents or commands for &ldquo;{query}&rdquo;
+              No matching tickets or commands for &ldquo;{query}&rdquo;
             </div>
           ) : (
             groups.map((groupName) => {
@@ -411,7 +437,7 @@ export function CommandPalette({
                         type="button"
                         onMouseEnter={() => setSelectedIndex(globalIdx)}
                         onClick={item.onSelect}
-                        className={`flex w-full items-center justify-between gap-3 rounded-[4px] border px-2.5 py-2 text-left transition-colors ${
+                        className={`flex w-full items-center justify-between gap-3 rounded-[6px] border px-2.5 py-2 text-left transition-colors ${
                           isSelected
                             ? "border-[#323946] bg-[#1A1F28] text-[#F3F4F6]"
                             : "border-transparent text-[#A1A8B3] hover:bg-[#1A1F28]/60 hover:text-[#F3F4F6]"
@@ -433,7 +459,7 @@ export function CommandPalette({
                           </div>
                         </div>
                         {item.shortcut ? (
-                          <kbd className="shrink-0 rounded-[4px] border border-[#242934] bg-[#090B0E] px-1.5 py-0.5 font-mono text-[10px] text-[#A1A8B3]">
+                          <kbd className="kbd-cap kbd-cap-sm shrink-0">
                             {item.shortcut}
                           </kbd>
                         ) : isSelected ? (
@@ -454,7 +480,7 @@ export function CommandPalette({
             <span>↵ Select</span>
             <span>ESC Close</span>
           </div>
-          <span className="font-mono text-[10px] text-[#A1A8B3]">OpsPilot Command Palette</span>
+          <span className="font-mono text-[10px] text-[#A1A8B3]">OpsPilot Quick Jump</span>
         </div>
       </div>
     </div>

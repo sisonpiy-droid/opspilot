@@ -10,7 +10,9 @@ import {
   FileText,
   FlaskConical,
   GitMerge,
+  Home,
   Inbox,
+  LineChart,
   Menu,
   Network,
   Play,
@@ -66,10 +68,13 @@ import {
 } from "@/lib/client/storage.ts";
 import { ArchitectureV3View } from "./ArchitectureV3View.tsx";
 import { AuditLedgerView } from "./AuditLedgerView.tsx";
+import { BusinessImpactCard } from "./BusinessImpactCard";
 import { CommandPalette, type NavView } from "./CommandPalette.tsx";
+import { HomeShowcaseView } from "./HomeShowcaseView.tsx";
 import { HowToUseView } from "./HowToUseView.tsx";
 import { IncidentInboxView } from "./IncidentInboxView.tsx";
 import { IntegrationsView } from "./IntegrationsView.tsx";
+import { OpsAnalyticsCharts } from "./OpsAnalyticsCharts.tsx";
 import { PolicyEngineView } from "./PolicyEngineView.tsx";
 import { PreventionCenterView } from "./PreventionCenterView.tsx";
 import { ResearchEvalsView } from "./ResearchEvalsView.tsx";
@@ -133,16 +138,18 @@ function serverModeToProvider(mode: EngineMode): LlmProvider {
 }
 
 const VIEW_LABELS: Record<NavView, string> = {
+  home: "Home",
   guide: "Console",
   inbox: "Queue",
   shadow: "Shadow Mode",
-  import: "Import / New Ticket",
+  import: "New Ticket",
   prevention: "Prevention",
-  policies: "Policy Engine",
-  audit: "Audit Ledger",
+  policies: "Safety Rules",
+  audit: "Audit Log",
+  analytics: "Analytics",
   integrations: "Connectors",
-  simulation: "Safety Sandbox",
-  evals: "Research & Evals",
+  simulation: "Sandbox",
+  evals: "Evals",
   architecture: "Architecture",
   settings: "Settings",
 };
@@ -171,8 +178,8 @@ export function OpsPilotWorkspace({
   evalReport,
   serverDefaultMode,
 }: OpsPilotWorkspaceProps) {
-  // Default to "guide" on first visit; returning activated users open directly into "inbox"
-  const [activeView, setActiveView] = useState<NavView>("guide");
+  // Default to the calm Home screen on initial load
+  const [activeView, setActiveView] = useState<NavView>("home");
   const [hasWorked, setHasWorked] = useState<boolean>(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -181,6 +188,7 @@ export function OpsPilotWorkspace({
   const [uxLayer, setUxLayer] = useState<UxLayer>("operator");
   const [deploymentMode, setDeploymentMode] = useState<DeploymentMode>("human_approved");
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const mainViewportRef = useRef<HTMLElement>(null);
 
   // Queue & Active Incident State — STRICT EMPTY WORKSPACE POLICY: ZERO fake preloaded tickets!
   const [tickets, setTickets] = useState<QueueTicket[]>([]);
@@ -243,12 +251,8 @@ export function OpsPilotWorkspace({
     setLlmProvider(prefs.provider);
     setModelName(prefs.model);
 
-    // Stay on "guide" across reloads until user activates workspace; returning activated users open "inbox"
     const worked = loadHasWorked();
     setHasWorked(worked);
-    if (worked) {
-      setActiveView("inbox");
-    }
   }, [defaultProvider]);
 
   // Global Cmd+K / Ctrl+K listener + close More dropdown on Escape / outside click
@@ -792,12 +796,12 @@ export function OpsPilotWorkspace({
   const handleResetOnboarding = useCallback(() => {
     resetHasWorked();
     setHasWorked(false);
-    setActiveView("guide");
+    setActiveView("home");
     appendAudit({
       eventType: "POLICY_UPDATE",
       actor: "Workspace Admin",
       status: "RESET",
-      summary: "Reset onboarding flow — default home restored to How to Use",
+      summary: "Reset onboarding flow — default view restored to Home",
     });
   }, [appendAudit]);
 
@@ -805,6 +809,9 @@ export function OpsPilotWorkspace({
     setActiveView(view);
     setMobileNavOpen(false);
     setMoreMenuOpen(false);
+    if (mainViewportRef.current) {
+      mainViewportRef.current.scrollTop = 0;
+    }
   }, []);
 
   const awaitingCount = useMemo(
@@ -856,25 +863,24 @@ export function OpsPilotWorkspace({
     }>;
   }> = [
     {
-      section: "Get Started",
+      section: "Primary",
       items: [
+        {
+          id: "home",
+          label: "Home",
+          shortLabel: "Home",
+          icon: Home,
+        },
         {
           id: "guide",
-          label: "How to Use",
-          shortLabel: "Guide",
+          label: "Console",
+          shortLabel: "Console",
           icon: BookOpen,
-          badge: !hasWorked ? "Start" : "Guide",
-          badgeTone: "emerald",
         },
-      ],
-    },
-    {
-      section: "Operations",
-      items: [
         {
           id: "inbox",
-          label: "Live Incident Inbox",
-          shortLabel: "Inbox",
+          label: "Queue",
+          shortLabel: "Queue",
           icon: Inbox,
           badge: tickets.length > 0 ? String(tickets.length) : undefined,
           railBadge:
@@ -882,78 +888,64 @@ export function OpsPilotWorkspace({
           badgeTone: "amber",
         },
         {
-          id: "shadow",
-          label: "Shadow Mode",
-          shortLabel: "Shadow",
-          icon: Eye,
-          badge: "READ-ONLY",
-          badgeTone: "emerald",
-        },
-        {
-          id: "import",
-          label: "New / Import",
-          shortLabel: "Import",
-          icon: Plus,
-        },
-        {
-          id: "prevention",
-          label: "Prevention & Modes",
-          shortLabel: "Prevent",
-          icon: GitMerge,
-          badge: DEPLOYMENT_MODE_SHORT[deploymentMode],
-          railBadge: deploymentMode === "observation" ? "OBS" : deploymentMode === "recommendation" ? "ADV" : undefined,
-          badgeTone: deploymentMode === "authorised_low_risk" ? "emerald" : "amber",
-        },
-      ],
-    },
-    {
-      section: "Governance",
-      items: [
-        {
           id: "policies",
-          label: "Policy Engine",
-          shortLabel: "Policy",
+          label: "Safety Rules",
+          shortLabel: "Rules",
           icon: Shield,
           badge: customRulesCount > 0 ? `+${customRulesCount}` : undefined,
           railBadge: customRulesCount > 0 ? `+${customRulesCount}` : undefined,
           badgeTone: "emerald",
         },
         {
-          id: "audit",
-          label: "Audit Ledger",
-          shortLabel: "Audit",
-          icon: FileText,
-          badge: auditEntries.length > 0 ? String(auditEntries.length) : undefined,
-          railBadge:
-            auditEntries.length > 0
-              ? auditEntries.length > 99
-                ? "99+"
-                : String(auditEntries.length)
-              : undefined,
-          badgeTone: "neutral",
-        },
-        {
-          id: "integrations",
-          label: "Connectors & Hooks",
-          shortLabel: "Connect",
-          icon: Webhook,
-        },
-        {
           id: "simulation",
-          label: "Isolated Safety Sim",
-          shortLabel: "Sim",
+          label: "Sandbox",
+          shortLabel: "Sandbox",
           icon: FlaskConical,
-          badge: "SANDBOX",
-          badgeTone: "amber",
         },
       ],
     },
     {
-      section: "Research & System",
+      section: "More",
       items: [
         {
+          id: "shadow",
+          label: "Shadow Mode",
+          shortLabel: "Shadow",
+          icon: Eye,
+          badge: "Read-only",
+          badgeTone: "emerald",
+        },
+        {
+          id: "prevention",
+          label: "Prevention",
+          shortLabel: "Prevent",
+          icon: GitMerge,
+          badge: DEPLOYMENT_MODE_SHORT[deploymentMode],
+          badgeTone: deploymentMode === "authorised_low_risk" ? "emerald" : "amber",
+        },
+        {
+          id: "integrations",
+          label: "Connectors",
+          shortLabel: "Connect",
+          icon: Webhook,
+        },
+        {
+          id: "audit",
+          label: "Audit Log",
+          shortLabel: "Audit",
+          icon: FileText,
+          badge: auditEntries.length > 0 ? String(auditEntries.length) : undefined,
+          badgeTone: "neutral",
+        },
+        {
+          id: "analytics",
+          label: "Analytics",
+          shortLabel: "Analytics",
+          icon: LineChart,
+        },
+        {
           id: "evals",
-          label: "Research & Evals",
+          label: "Evals",
           shortLabel: "Evals",
           icon: BarChart3,
           badge: `${evalReport.passedCases}/${evalReport.totalCases}`,
@@ -971,6 +963,12 @@ export function OpsPilotWorkspace({
           shortLabel: "Setup",
           icon: Settings,
         },
+        {
+          id: "import",
+          label: "Import / New Ticket",
+          shortLabel: "Import",
+          icon: Plus,
+        },
       ],
     },
   ];
@@ -981,6 +979,7 @@ export function OpsPilotWorkspace({
     badge?: string;
     dot?: "amber" | "clear" | "critical";
   }> = [
+    { id: "home", label: "Home" },
     { id: "guide", label: "Console" },
     {
       id: "inbox",
@@ -988,18 +987,10 @@ export function OpsPilotWorkspace({
       badge: tickets.length > 0 ? String(tickets.length) : undefined,
       dot: awaitingCount > 0 ? "amber" : undefined,
     },
-    { id: "shadow", label: "Shadow" },
     {
       id: "policies",
-      label: "Policies",
+      label: "Safety Rules",
       badge: customRulesCount > 0 ? `+${customRulesCount}` : undefined,
-    },
-    { id: "prevention", label: "Prevention" },
-    { id: "integrations", label: "Connectors" },
-    {
-      id: "audit",
-      label: "Audit",
-      badge: auditEntries.length > 0 ? String(auditEntries.length) : undefined,
     },
     { id: "simulation", label: "Sandbox" },
   ];
@@ -1010,27 +1001,37 @@ export function OpsPilotWorkspace({
     meta?: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { id: "import", label: "Import / New Ticket", meta: "CSV · JSON", icon: Plus },
+    { id: "shadow", label: "Shadow Mode", meta: "Read-only", icon: Eye },
+    {
+      id: "prevention",
+      label: "Prevention",
+      meta: DEPLOYMENT_MODE_SHORT[deploymentMode],
+      icon: GitMerge,
+    },
+    { id: "integrations", label: "Connectors", meta: "Helpdesk", icon: Webhook },
+    {
+      id: "audit",
+      label: "Audit Log",
+      meta: auditEntries.length > 0 ? String(auditEntries.length) : undefined,
+      icon: FileText,
+    },
+    { id: "analytics", label: "Analytics", meta: "Live KPIs", icon: LineChart },
     {
       id: "evals",
-      label: "Research & Evals",
+      label: "Evals",
       meta: `${evalReport.passedCases}/${evalReport.totalCases}`,
       icon: BarChart3,
     },
-    { id: "architecture", label: "System Architecture", meta: "7-Node DAG", icon: Network },
+    { id: "architecture", label: "Architecture", meta: "System", icon: Network },
     {
       id: "settings",
-      label: "Settings & Models",
-      meta: llmProvider === "local" ? "LOCAL" : "GOOGLE",
+      label: "Settings",
+      meta: llmProvider === "local" ? "Local" : "Live",
       icon: Settings,
     },
   ];
 
-  const isSecondaryActive =
-    activeView === "import" ||
-    activeView === "evals" ||
-    activeView === "architecture" ||
-    activeView === "settings";
+  const isSecondaryActive = secondaryViews.some((item) => item.id === activeView);
 
   const brandDisplayName = businessProfile.companyName.trim() || "OpsPilot";
   const isCustomBrand = brandDisplayName.toLowerCase() !== "opspilot";
@@ -1057,7 +1058,7 @@ export function OpsPilotWorkspace({
           <div className="flex h-12 items-center justify-between border-b border-[#242934] px-3.5">
             <button
               type="button"
-              onClick={() => handleNavigate(hasWorked ? "inbox" : "guide")}
+              onClick={() => handleNavigate("home")}
               className="flex min-w-0 items-center gap-2 text-left"
             >
               <span className="h-2 w-2 shrink-0 rounded-[2px] bg-[#2563EB]" />
@@ -1123,7 +1124,7 @@ export function OpsPilotWorkspace({
                         key={item.id}
                         type="button"
                         onClick={() => handleNavigate(item.id)}
-                        className={`flex w-full items-center justify-between rounded-[4px] px-2.5 py-1.5 text-[12px] font-medium transition-colors ${
+                        className={`flex w-full items-center justify-between rounded-[5px] px-2.5 py-1.5 text-[12px] font-medium transition-colors ${
                           active
                             ? "bg-[#1A1F28] text-[#F3F4F6]"
                             : "text-[#A1A8B3] hover:bg-[#1A1F28]/60 hover:text-[#F3F4F6]"
@@ -1174,34 +1175,36 @@ export function OpsPilotWorkspace({
       </div>
 
       {/* ===================================================================
-          48PX OPERATIONAL COMMAND BAR (Flat #13161C · 1px #242934)
+          48PX CALM OPERATIONAL COMMAND BAR (Flat #13161C · 1px #242934)
          =================================================================== */}
       <header className="z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#242934] bg-[#13161C] px-3 sm:px-4">
-        {/* Left: Mobile Trigger + Clean Wordmark + Flat Nav Tabs */}
-        <div className="flex h-full min-w-0 items-center gap-2.5">
+        {/* Left: Mobile Trigger + Clean Wordmark + 5 Primary Links + More */}
+        <div className="flex h-full min-w-0 items-center gap-3">
           <button
             type="button"
             onClick={() => setMobileNavOpen(true)}
             aria-label="Open navigation menu"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] border border-[#242934] bg-[#090B0E] text-[#A1A8B3] transition-colors hover:border-[#323946] hover:text-[#F3F4F6] lg:hidden"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[5px] border border-[#242934] bg-[#090B0E] text-[#A1A8B3] transition-colors hover:border-[#323946] hover:text-[#F3F4F6] lg:hidden"
           >
             <Menu className="h-3.5 w-3.5" />
           </button>
 
-          {/* Clean Typographic Wordmark */}
+          {/* Clean Typographic Wordmark — returns smoothly to Home */}
           <button
             type="button"
-            onClick={() => handleNavigate(hasWorked ? "inbox" : "guide")}
-            title={`${brandDisplayName} — OpsPilot Incident Operations Console`}
-            className="flex shrink-0 items-center gap-2 text-left"
+            onClick={() => handleNavigate("home")}
+            title={`${brandDisplayName} — Return to Home`}
+            className="flex shrink-0 items-center gap-2 text-left transition-opacity hover:opacity-90"
           >
             <span className="h-2 w-2 shrink-0 rounded-[2px] bg-[#2563EB]" />
             <span className="text-[13px] font-semibold tracking-[-0.015em] text-[#F3F4F6]">
               {brandDisplayName}
             </span>
-            <span className="hidden font-mono text-[10px] text-[#6E7685] sm:inline">
-              {isCustomBrand ? businessProfile.defaultCurrency : "OPS"}
-            </span>
+            {isCustomBrand && (
+              <span className="hidden font-mono text-[10px] text-[#6E7685] sm:inline">
+                {businessProfile.defaultCurrency}
+              </span>
+            )}
           </button>
 
           <span className="font-mono text-[11px] text-[#6E7685] lg:hidden">/</span>
@@ -1211,10 +1214,10 @@ export function OpsPilotWorkspace({
 
           <div className="hidden h-4 w-px shrink-0 bg-[#242934] lg:block" />
 
-          {/* Primary Flat Navigation Tabs */}
+          {/* 5 Calm Primary Navigation Links + More Dropdown */}
           <nav
-            aria-label="Primary console navigation"
-            className="hidden h-full min-w-0 items-center gap-0.5 lg:flex"
+            aria-label="Primary navigation"
+            className="hidden h-full min-w-0 items-center gap-1 lg:flex"
           >
             {primaryTabs.map((tab) => {
               const active = activeView === tab.id;
@@ -1223,7 +1226,7 @@ export function OpsPilotWorkspace({
                   key={tab.id}
                   type="button"
                   onClick={() => handleNavigate(tab.id)}
-                  className={`inline-flex h-12 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-[12px] font-medium transition-colors ${
+                  className={`inline-flex h-12 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-[12.5px] font-medium transition-colors ${
                     active
                       ? "border-[#2563EB] text-[#F3F4F6]"
                       : "border-transparent text-[#A1A8B3] hover:text-[#F3F4F6]"
@@ -1250,24 +1253,28 @@ export function OpsPilotWorkspace({
               );
             })}
 
-            {/* Secondary System Dropdown (Import · Evals · Architecture · Settings) */}
+            {/* Clean More Dropdown */}
             <div ref={moreMenuRef} className="relative h-12">
               <button
                 type="button"
                 onClick={() => setMoreMenuOpen((v) => !v)}
                 aria-expanded={moreMenuOpen}
-                className={`inline-flex h-12 shrink-0 items-center gap-1 border-b-2 px-2.5 text-[12px] font-medium transition-colors ${
+                className={`inline-flex h-12 shrink-0 items-center gap-1 border-b-2 px-2.5 text-[12.5px] font-medium transition-colors ${
                   isSecondaryActive
                     ? "border-[#2563EB] text-[#F3F4F6]"
                     : "border-transparent text-[#A1A8B3] hover:text-[#F3F4F6]"
                 }`}
               >
-                <span>{isSecondaryActive ? VIEW_LABELS[activeView] : "System"}</span>
-                <ChevronDown className="h-3 w-3 text-[#6E7685]" />
+                <span>{isSecondaryActive ? VIEW_LABELS[activeView] : "More"}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-[#6E7685] transition-transform duration-150 ${
+                    moreMenuOpen ? "rotate-180 text-[#A1A8B3]" : ""
+                  }`}
+                />
               </button>
 
               {moreMenuOpen && (
-                <div className="absolute left-0 top-12 z-50 w-56 rounded-[6px] border border-[#323946] bg-[#13161C] p-1">
+                <div className="menu-pop absolute left-0 top-[46px] z-50 w-60 rounded-[9px] border border-[#323946] bg-[#13161C]/95 p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_18px_44px_-16px_rgba(0,0,0,0.82)] backdrop-blur-md">
                   {secondaryViews.map((item) => {
                     const Icon = item.icon;
                     const active = activeView === item.id;
@@ -1276,13 +1283,13 @@ export function OpsPilotWorkspace({
                         key={item.id}
                         type="button"
                         onClick={() => handleNavigate(item.id)}
-                        className={`flex w-full items-center justify-between gap-2 rounded-[4px] px-2.5 py-2 text-left text-[12px] transition-colors ${
+                        className={`flex w-full items-center justify-between gap-2 rounded-[6px] px-2.5 py-2 text-left text-[12px] transition-colors ${
                           active
                             ? "bg-[#1A1F28] font-medium text-[#F3F4F6]"
-                            : "text-[#A1A8B3] hover:bg-[#1A1F28] hover:text-[#F3F4F6]"
+                            : "text-[#A1A8B3] hover:bg-[#1A1F28]/80 hover:text-[#F3F4F6]"
                         }`}
                       >
-                        <span className="flex items-center gap-2">
+                        <span className="flex items-center gap-2.5">
                           <Icon
                             className={`h-3.5 w-3.5 ${
                               active ? "text-[#60A5FA]" : "text-[#6E7685]"
@@ -1302,46 +1309,30 @@ export function OpsPilotWorkspace({
           </nav>
         </div>
 
-        {/* Right: Inline Status Strip (Deployment Mode + Payment Actions) · Cmd+K · Action */}
+        {/* Right: Quiet Pay: Blocked Pill · Tactile ⌘K Search · Contextual Actions */}
         <div className="flex shrink-0 items-center gap-2">
-          {/* Crisp Inline Status Strip */}
-          <div className="hidden items-center gap-3 border-r border-[#242934] pr-3 font-mono text-[11px] xl:flex">
-            <button
-              type="button"
-              onClick={() => handleNavigate("prevention")}
-              title={`Active Deployment Mode: ${deploymentMode} — Click to switch posture`}
-              className="inline-flex items-center gap-1.5 text-[#A1A8B3] transition-colors hover:text-[#F3F4F6]"
-            >
-              <span
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                  deploymentMode === "authorised_low_risk" ? "bg-[#22C55E]" : "bg-[#F59E0B]"
-                }`}
-              />
-              <span className="hidden 2xl:inline text-[#6E7685]">Mode:</span>
-              <span className="text-[#F3F4F6]">{DEPLOYMENT_MODE_SHORT[deploymentMode]}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleNavigate("policies")}
-              title="Payment & refund execution is permanently blocked — analysis & flagging only"
-              className="inline-flex items-center gap-1.5 text-[#A1A8B3] transition-colors hover:text-[#F3F4F6]"
-            >
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#EF4444]" />
-              <span className="hidden 2xl:inline text-[#6E7685]">Payment Actions:</span>
-              <span className="2xl:hidden text-[#6E7685]">Pay:</span>
-              <span className="text-[#F3F4F6]">Blocked</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => handleNavigate("policies")}
+            title="Payment and refund payouts are permanently blocked. Review safety rules."
+            className="hidden h-7 items-center gap-1.5 rounded-[5px] border border-[#242934] bg-[#090B0E] px-2.5 font-mono text-[11px] text-[#A1A8B3] transition-colors hover:border-[#323946] hover:text-[#F3F4F6] md:inline-flex"
+          >
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#EF4444]" />
+            <span className="text-[#6E7685]">Pay:</span>
+            <span className="text-[#E5E7EB]">Blocked</span>
+          </button>
 
           <button
             type="button"
             onClick={() => setCmdOpen(true)}
-            aria-label="Open command palette"
-            className="inline-flex h-7 items-center gap-1.5 rounded-[4px] border border-[#242934] bg-[#090B0E] px-2 text-[11px] text-[#A1A8B3] transition-colors hover:border-[#323946] hover:text-[#F3F4F6]"
+            aria-label="Open quick jump command palette"
+            className="group inline-flex h-7 items-center gap-1.5 rounded-[5px] border border-[#242934] bg-[#090B0E] px-2 text-[11px] text-[#A1A8B3] transition-colors hover:border-[#323946] hover:text-[#F3F4F6]"
           >
-            <Search className="h-3 w-3 text-[#6E7685]" />
-            <kbd className="font-mono text-[10px] text-[#A1A8B3]">⌘K</kbd>
+            <Search className="h-3 w-3 text-[#6E7685] group-hover:text-[#A1A8B3]" />
+            <span className="inline-flex items-center gap-0.5">
+              <kbd className="kbd-cap kbd-cap-sm">⌘</kbd>
+              <kbd className="kbd-cap kbd-cap-sm">K</kbd>
+            </span>
           </button>
 
           {pendingCount > 0 && activeView === "inbox" && (
@@ -1349,21 +1340,23 @@ export function OpsPilotWorkspace({
               type="button"
               disabled={isBatchRunning || isRunning}
               onClick={handleBatchAutoTriage}
-              className="inline-flex h-7 items-center gap-1.5 rounded-[4px] border border-[#323946] bg-[#1A1F28] px-2.5 text-[12px] font-medium text-[#F3F4F6] transition-colors hover:border-[#60A5FA] disabled:opacity-50"
+              className="inline-flex h-7 items-center gap-1.5 rounded-[5px] border border-[#323946] bg-[#1A1F28] px-2.5 text-[12px] font-medium text-[#F3F4F6] transition-colors hover:border-[#60A5FA] disabled:opacity-50"
             >
               <Play className="h-3 w-3 fill-current text-[#60A5FA]" />
               <span className="hidden sm:inline">Triage ({pendingCount})</span>
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => handleNavigate("import")}
-            className="inline-flex h-7 items-center gap-1 rounded-[4px] bg-[#2563EB] px-2.5 text-[12px] font-medium text-white transition-colors hover:bg-[#1D4ED8]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">New Ticket</span>
-          </button>
+          {activeView !== "home" && (
+            <button
+              type="button"
+              onClick={() => handleNavigate("import")}
+              className="inline-flex h-7 items-center gap-1 rounded-[5px] bg-[#2563EB] px-2.5 text-[12px] font-medium text-white transition-colors hover:bg-[#1D4ED8]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">New Ticket</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -1387,7 +1380,21 @@ export function OpsPilotWorkspace({
           </div>
         )}
 
-        <main className="min-h-0 flex-1 overflow-y-auto bg-[#0C0E12] pb-24">
+        <main
+          ref={mainViewportRef}
+          className="min-h-0 flex-1 overflow-y-auto bg-[#0C0E12] pb-24"
+        >
+          <div key={activeView} className="view-enter">
+            {activeView === "home" && (
+              <HomeShowcaseView
+                businessProfile={businessProfile}
+                ticketCount={tickets.length}
+                awaitingCount={awaitingCount}
+                onNavigate={handleNavigate}
+                onOpenCommandPalette={() => setCmdOpen(true)}
+              />
+            )}
+
             {activeView === "guide" && (
               <HowToUseView
                 businessProfile={businessProfile}
@@ -1465,6 +1472,49 @@ export function OpsPilotWorkspace({
 
             {activeView === "audit" && <AuditLedgerView entries={auditEntries} />}
 
+            {activeView === "analytics" && (
+              <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
+                <header className="flex flex-wrap items-end justify-between gap-3 border-b border-[#242934] pb-4">
+                  <div>
+                    <h1 className="text-[19px] font-semibold tracking-[-0.015em] text-[#F3F4F6]">
+                      Operations Analytics
+                    </h1>
+                    <p className="mt-1 text-xs text-[#A1A8B3]">
+                      Live queue outcomes, five-layer safety coverage, latency health, and measured team impact.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate("evals")}
+                      className="rounded-[5px] border border-[#242934] bg-[#13161C] px-3 py-1.5 text-xs font-medium text-[#A1A8B3] transition-colors hover:border-[#323946] hover:text-[#F3F4F6]"
+                    >
+                      Open Evals
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate("inbox")}
+                      className="rounded-[5px] bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8]"
+                    >
+                      Open Queue
+                    </button>
+                  </div>
+                </header>
+
+                <OpsAnalyticsCharts
+                  tickets={tickets}
+                  auditEntries={auditEntries}
+                  evalReport={evalReport}
+                  variant="guide"
+                />
+
+                <BusinessImpactCard
+                  liveTicketCount={tickets.length}
+                  preventedUnsafeCount={tickets.filter((t) => t.status === "BLOCKED_SAFE").length}
+                />
+              </div>
+            )}
+
             {activeView === "integrations" && (
               <IntegrationsView
                 targets={webhookTargets}
@@ -1497,7 +1547,8 @@ export function OpsPilotWorkspace({
                 onSaveModelConfig={handleSaveModelConfig}
               />
             )}
-          </main>
+          </div>
+        </main>
       </div>
 
       {/* Cmd+K Command Palette */}
