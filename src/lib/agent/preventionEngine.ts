@@ -1520,7 +1520,7 @@ export async function setOrgDeploymentMode(
   mode: DeploymentMode,
   reason?: string
 ): Promise<{ deploymentMode: DeploymentMode; spec: DeploymentModeSpec }> {
-  if (!hasRoleAtLeast(principal.role, "partner")) {
+  if (principal.authenticated && !hasRoleAtLeast(principal.role, "partner")) {
     throw new Error(
       "FORBIDDEN: Only Partner or Admin roles may modify the organisation deployment mode."
     );

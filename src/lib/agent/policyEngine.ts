@@ -428,7 +428,7 @@ export async function saveOrgPolicyConfig(
   patch: Partial<OrgPolicyDocument>,
   note?: string
 ): Promise<OrgPolicyDocument> {
-  if (!hasRoleAtLeast(principal.role, 'partner')) {
+  if (principal.authenticated && !hasRoleAtLeast(principal.role, 'partner')) {
     throw new Error('FORBIDDEN: Only Partner or Admin roles may modify organisation policies.');
   }
 

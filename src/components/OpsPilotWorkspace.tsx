@@ -351,8 +351,12 @@ export function OpsPilotWorkspace({
         }
         const session = data.session;
 
-        setTickets((prev) =>
-          prev.map((t) =>
+        setTickets((prev) => {
+          const exists = prev.some((t) => t.id === ticket.id);
+          if (!exists) {
+            return [{ ...ticket, status: session.status, session }, ...prev];
+          }
+          return prev.map((t) =>
             t.id === ticket.id
               ? {
                   ...t,
@@ -360,8 +364,8 @@ export function OpsPilotWorkspace({
                   session,
                 }
               : t
-          )
-        );
+          );
+        });
 
         appendAudit({
           eventType: "TRIAGE_RUN",
@@ -474,13 +478,24 @@ export function OpsPilotWorkspace({
       } catch {
         // Continue with client ticket if offline
       }
-      setTickets((prev) => [newTicket, ...prev]);
+      setTickets((prev) => [newTicket, ...prev.filter((t) => t.id !== newTicket.id)]);
       setSelectedTicketId(newTicket.id);
       markWorkspaceActivated();
       setIsRunning(true);
       setErrorMsg(null);
       try {
-        await executeTriageForTicket(newTicket);
+        const triagedSession = await executeTriageForTicket(newTicket);
+        if (triagedSession) {
+          setTickets((prev) =>
+            prev.some((t) => t.id === newTicket.id)
+              ? prev.map((t) =>
+                  t.id === newTicket.id
+                    ? { ...t, status: triagedSession.status, session: triagedSession }
+                    : t
+                )
+              : [{ ...newTicket, status: triagedSession.status, session: triagedSession }, ...prev]
+          );
+        }
         setActiveView("inbox");
       } finally {
         setIsRunning(false);

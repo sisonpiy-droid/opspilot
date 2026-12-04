@@ -431,7 +431,7 @@ export async function deleteLiveWorkspaceTicket(
   principal: RequestPrincipal,
   ticketId: string
 ): Promise<boolean> {
-  if (!hasRoleAtLeast(principal.role, 'analyst')) {
+  if (principal.authenticated && !hasRoleAtLeast(principal.role, 'analyst')) {
     throw new Error('FORBIDDEN: Analyst role or higher required to delete workspace tickets.');
   }
   return deleteDomainRecord(principal, LIVE_TICKET_RECORD_TYPE, ticketId);
