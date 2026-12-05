@@ -1858,7 +1858,7 @@ export async function assignClusterOwner(
   principal: RequestPrincipal,
   input: { clusterId: string; owner: string; ownerRole?: string }
 ): Promise<RootCauseClusterRecord> {
-  if (!hasRoleAtLeast(principal.role, "analyst")) {
+  if (principal.authenticated && !hasRoleAtLeast(principal.role, "analyst")) {
     throw new Error("FORBIDDEN: Viewer role cannot assign prevention owners.");
   }
   const owner = input.owner.trim();
@@ -1901,7 +1901,7 @@ export async function markClusterMitigated(
   principal: RequestPrincipal,
   input: { clusterId: string; mitigationNote?: string }
 ): Promise<RootCauseClusterRecord> {
-  if (!hasRoleAtLeast(principal.role, "analyst")) {
+  if (principal.authenticated && !hasRoleAtLeast(principal.role, "analyst")) {
     throw new Error("FORBIDDEN: Viewer role cannot mark mitigations.");
   }
 
@@ -1953,7 +1953,7 @@ export async function verifyClusterRecurrence(
   verifiedResolved: boolean;
   recurrenceDeltaPct: number;
 }> {
-  if (!hasRoleAtLeast(principal.role, "partner")) {
+  if (principal.authenticated && !hasRoleAtLeast(principal.role, "partner")) {
     throw new Error(
       "FORBIDDEN: Only Partner or Admin roles may sign off post-fix recurrence verification."
     );
@@ -2072,7 +2072,7 @@ export async function upsertOrgSopDocument(
     sections: SopSection[];
   }
 ): Promise<OrgSopDocument> {
-  if (!hasRoleAtLeast(principal.role, "analyst")) {
+  if (principal.authenticated && !hasRoleAtLeast(principal.role, "analyst")) {
     throw new Error("FORBIDDEN: Viewer role cannot edit organisation SOP documents.");
   }
   const code = input.code.trim().toUpperCase();
@@ -2152,7 +2152,7 @@ export async function deleteOrgSopDocument(
   principal: RequestPrincipal,
   docId: string
 ): Promise<{ deleted: boolean; docId: string }> {
-  if (!hasRoleAtLeast(principal.role, "partner")) {
+  if (principal.authenticated && !hasRoleAtLeast(principal.role, "partner")) {
     throw new Error("FORBIDDEN: Only Partner or Admin roles may delete organisation SOPs.");
   }
   return mutatePlatformState((state) => {

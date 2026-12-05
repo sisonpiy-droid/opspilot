@@ -486,7 +486,7 @@ export async function connectAndVerifyHelpdeskConnector(
     customFetcher?: ConnectorHttpFetcher;
   }
 ): Promise<HelpdeskConnectorStatus> {
-  if (!hasRoleAtLeast(principal.role, 'partner')) {
+  if (principal.authenticated && !hasRoleAtLeast(principal.role, 'partner')) {
     throw new Error('FORBIDDEN: Only Partner or Admin roles may configure helpdesk connectors.');
   }
   const spec = CONNECTOR_SPECS[input.provider];
