@@ -255,6 +255,13 @@ export function OpsPilotWorkspace({
     setHasWorked(worked);
   }, [defaultProvider]);
 
+  // Smoothly reset main viewport scroll top on every tab switch (nav, quick-triage, import, Cmd+K)
+  useEffect(() => {
+    if (mainViewportRef.current) {
+      mainViewportRef.current.scrollTop = 0;
+    }
+  }, [activeView]);
+
   // Global Cmd+K / Ctrl+K listener + close More dropdown on Escape / outside click
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -495,8 +502,12 @@ export function OpsPilotWorkspace({
                 )
               : [{ ...newTicket, status: triagedSession.status, session: triagedSession }, ...prev]
           );
+          setSelectedTicketId(newTicket.id);
         }
         setActiveView("inbox");
+        if (mainViewportRef.current) {
+          mainViewportRef.current.scrollTop = 0;
+        }
       } finally {
         setIsRunning(false);
       }
@@ -1538,6 +1549,7 @@ export function OpsPilotWorkspace({
                 activeSession={selectedTicket?.session ?? null}
                 onUpdateTargets={handleUpdateWebhookTargets}
                 onRecordDelivery={handleRecordWebhookDelivery}
+                onTicketsChanged={() => void refreshLiveWorkspaceTickets()}
               />
             )}
 

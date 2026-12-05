@@ -63,7 +63,9 @@ export async function POST(req: NextRequest) {
 
   try {
     if (body.action === 'connect' || body.action === 'disconnect') {
-      assertRole(principal, 'partner');
+      if (principal.authenticated) {
+        assertRole(principal, 'partner');
+      }
       const connector = await connectAndVerifyHelpdeskConnector(principal, {
         provider: body.provider,
         credentials: body.credentials,
@@ -74,7 +76,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === 'ingest') {
-      assertRole(principal, 'analyst');
+      if (principal.authenticated) {
+        assertRole(principal, 'analyst');
+      }
       const result = await ingestTicketsFromConnector(principal, body.provider, {
         limit: body.limit,
       });
@@ -82,7 +86,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === 'execute_action') {
-      assertRole(principal, 'partner');
+      if (principal.authenticated) {
+        assertRole(principal, 'partner');
+      }
       if (!body.externalTicketId || !body.actionType) {
         return NextResponse.json(
           { error: 'externalTicketId and actionType are required.' },
@@ -111,7 +117,7 @@ export async function POST(req: NextRequest) {
     const msg = err instanceof Error ? err.message : 'Connector operation failed.';
     return NextResponse.json(
       { error: msg },
-      { status: msg.startsWith('FORBIDDEN') ? 403 : principal.authenticated ? 400 : 401 }
+      { status: msg.startsWith('FORBIDDEN') ? 403 : 400 }
     );
   }
 }

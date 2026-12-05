@@ -46,6 +46,7 @@ interface PreventionPostBody {
   action?: string;
   tickets?: TicketClusterInput[];
   deploymentMode?: string;
+  mode?: string;
   reason?: string;
   id?: string;
   code?: string;
@@ -77,6 +78,7 @@ interface PreventionPatchBody {
   observationWindowHours?: number;
   verificationNote?: string;
   deploymentMode?: string;
+  mode?: string;
   reason?: string;
   docId?: string;
 }
@@ -111,7 +113,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "set_deployment_mode") {
-      if (!isValidDeploymentMode(body.deploymentMode)) {
+      const requestedMode = body.deploymentMode ?? body.mode;
+      if (!isValidDeploymentMode(requestedMode)) {
         return NextResponse.json(
           {
             error:
@@ -122,7 +125,7 @@ export async function POST(req: NextRequest) {
       }
       const updated = await setOrgDeploymentMode(
         principal,
-        body.deploymentMode,
+        requestedMode,
         body.reason
       );
       return NextResponse.json(updated, { status: 200 });
@@ -269,7 +272,8 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (body.action === "set_deployment_mode") {
-      if (!isValidDeploymentMode(body.deploymentMode)) {
+      const requestedMode = body.deploymentMode ?? body.mode;
+      if (!isValidDeploymentMode(requestedMode)) {
         return NextResponse.json(
           {
             error:
@@ -280,7 +284,7 @@ export async function PATCH(req: NextRequest) {
       }
       const updated = await setOrgDeploymentMode(
         principal,
-        body.deploymentMode,
+        requestedMode,
         body.reason
       );
       return NextResponse.json(updated, { status: 200 });

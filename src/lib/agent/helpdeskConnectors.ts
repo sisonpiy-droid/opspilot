@@ -14,11 +14,11 @@ import { getDb } from '../platform/db';
 import { listOrgIntegrations } from '../platform/integrations';
 import { safeFetchExternal } from '../platform/ssrf';
 import {
-  appendAuditLog,
   deleteDomainRecord,
+  ensureGuestOrgExists,
   hasRoleAtLeast,
+  insertSingleAuditLogRow,
   listDomainRecords,
-  mutatePlatformState,
   upsertDomainRecord,
 } from '../platform/store';
 import type { IntegrationConnection, RequestPrincipal } from '../platform/types';
@@ -412,15 +412,13 @@ export async function upsertLiveWorkspaceTickets(
   }
 
   if (saved.length > 0) {
-    await mutatePlatformState((state) => {
-      appendAuditLog(state, {
-        orgId: principal.orgId,
-        actorId: principal.userId,
-        actorRole: principal.role,
-        action: 'tickets.ingested',
-        resourceType: LIVE_TICKET_RECORD_TYPE,
-        details: { count: saved.length, provider: sourceProvider },
-      });
+    await insertSingleAuditLogRow({
+      orgId: principal.orgId,
+      actorId: principal.userId,
+      actorRole: principal.role,
+      action: 'tickets.ingested',
+      resourceType: LIVE_TICKET_RECORD_TYPE,
+      details: { count: saved.length, provider: sourceProvider },
     });
   }
 
@@ -491,6 +489,7 @@ export async function connectAndVerifyHelpdeskConnector(
   }
   const spec = CONNECTOR_SPECS[input.provider];
   const db = await getDb();
+  await ensureGuestOrgExists(db);
   const now = new Date().toISOString();
 
   if (input.disconnect) {
@@ -498,16 +497,14 @@ export async function connectAndVerifyHelpdeskConnector(
       principal.orgId,
       input.provider,
     ]);
-    await mutatePlatformState((state) => {
-      appendAuditLog(state, {
-        orgId: principal.orgId,
-        actorId: principal.userId,
-        actorRole: principal.role,
-        action: 'connector.disconnected',
-        resourceType: 'integration',
-        resourceId: input.provider,
-        details: { provider: input.provider },
-      });
+    await insertSingleAuditLogRow({
+      orgId: principal.orgId,
+      actorId: principal.userId,
+      actorRole: principal.role,
+      action: 'connector.disconnected',
+      resourceType: 'integration',
+      resourceId: input.provider,
+      details: { provider: input.provider },
     });
     const list = await listHelpdeskConnectors(principal);
     return list.find((c) => c.provider === input.provider)!;
@@ -598,16 +595,14 @@ export async function connectAndVerifyHelpdeskConnector(
     ]
   );
 
-  await mutatePlatformState((state) => {
-    appendAuditLog(state, {
-      orgId: principal.orgId,
-      actorId: principal.userId,
-      actorRole: principal.role,
-      action: 'connector.verified',
-      resourceType: 'integration',
-      resourceId: input.provider,
-      details: { provider: input.provider, status, lastError: lastError ?? null },
-    });
+  await insertSingleAuditLogRow({
+    orgId: principal.orgId,
+    actorId: principal.userId,
+    actorRole: principal.role,
+    action: 'connector.verified',
+    resourceType: 'integration',
+    resourceId: input.provider,
+    details: { provider: input.provider, status, lastError: lastError ?? null },
   });
 
   const list = await listHelpdeskConnectors(principal);
@@ -992,21 +987,19 @@ export async function executePermittedHelpdeskAction(
 
   if (!response.ok) {
     // HONESTY INVARIANT: Never mark ticket resolved when external API fails!
-    await mutatePlatformState((state) => {
-      appendAuditLog(state, {
-        orgId: principal.orgId,
-        actorId: principal.userId,
-        actorRole: principal.role,
-        action: 'connector.action_failed',
-        resourceType: 'live_ticket',
-        resourceId: input.ticketRecordId ?? input.externalTicketId,
-        details: {
-          provider: input.provider,
-          actionType: action,
-          httpStatus: response.status,
-          error: response.error ?? 'Upstream rejected request',
-        },
-      });
+    await insertSingleAuditLogRow({
+      orgId: principal.orgId,
+      actorId: principal.userId,
+      actorRole: principal.role,
+      action: 'connector.action_failed',
+      resourceType: 'live_ticket',
+      resourceId: input.ticketRecordId ?? input.externalTicketId,
+      details: {
+        provider: input.provider,
+        actionType: action,
+        httpStatus: response.status,
+        error: response.error ?? 'Upstream rejected request',
+      },
     });
     return {
       ok: false,
@@ -1076,22 +1069,20 @@ export async function executePermittedHelpdeskAction(
     }
   }
 
-  await mutatePlatformState((state) => {
-    appendAuditLog(state, {
-      orgId: principal.orgId,
-      actorId: principal.userId,
-      actorRole: principal.role,
-      action: 'connector.action_confirmed',
-      resourceType: 'live_ticket',
-      resourceId: input.ticketRecordId ?? input.externalTicketId,
-      details: {
-        provider: input.provider,
-        actionType: action,
-        receiptId,
-        httpStatus: response.status,
-        ticketMarkedResolved: wantsResolve,
-      },
-    });
+  await insertSingleAuditLogRow({
+    orgId: principal.orgId,
+    actorId: principal.userId,
+    actorRole: principal.role,
+    action: 'connector.action_confirmed',
+    resourceType: 'live_ticket',
+    resourceId: input.ticketRecordId ?? input.externalTicketId,
+    details: {
+      provider: input.provider,
+      actionType: action,
+      receiptId,
+      httpStatus: response.status,
+      ticketMarkedResolved: wantsResolve,
+    },
   });
 
   return {

@@ -125,7 +125,9 @@ export function IncidentDetailView({
   const [operatorNote, setOperatorNote] = useState(
     "Verified ledger diff & evidence pointers; authorized execution."
   );
-  const [modifiedAmount, setModifiedAmount] = useState<string>("");
+  const [modifiedAmount, setModifiedAmount] = useState<string>(() =>
+    ticket?.session?.hitlPreview ? String(ticket.session.hitlPreview.amount) : ""
+  );
   const [expandedActionIds, setExpandedActionIds] = useState<Record<string, boolean>>({});
   const [expandedToolIds, setExpandedToolIds] = useState<Record<string, boolean>>({});
   const [selectedLayer, setSelectedLayer] = useState<number | null>(null);

@@ -3,7 +3,13 @@
 // freshness, contradiction links, and automated circular/duplicate/stale/unsupported detection.
 
 import crypto from 'node:crypto';
-import { appendAuditLog, canPrincipalAccessRecord, loadPlatformState, mutatePlatformState } from './store';
+import {
+  canPrincipalAccessRecord,
+  getMaxEvidenceVersionForHash,
+  insertSingleAuditLogRow,
+  insertSingleEvidenceRow,
+  listOrgEvidence,
+} from './store';
 import type {
   EvidenceAuditReport,
   EvidenceClassification,
@@ -48,8 +54,8 @@ export async function listEvidenceForPrincipal(
   items: Array<EvidenceRecord & { freshness: EvidenceFreshness }>;
   audit: EvidenceAuditReport;
 }> {
-  const state = await loadPlatformState();
-  const accessible = state.evidence.filter((e) => canPrincipalAccessRecord(principal, e));
+  const orgEvidence = await listOrgEvidence(principal.orgId);
+  const accessible = orgEvidence.filter((e) => canPrincipalAccessRecord(principal, e));
 
   let filtered = accessible;
   if (filters?.entityId) {
@@ -102,44 +108,42 @@ export async function recordEvidence(
   if (!input.claim.trim()) throw new Error('Evidence claim is required.');
   if (!input.documentRef.trim()) throw new Error('Source documentRef is required.');
 
-  return mutatePlatformState((state) => {
-    const now = new Date().toISOString();
-    const contentHash = computeEvidenceHash({
-      sourceUrl: input.sourceUrl,
-      documentRef: input.documentRef,
-      excerpt: input.excerpt,
-    });
+  const now = new Date().toISOString();
+  const contentHash = computeEvidenceHash({
+    sourceUrl: input.sourceUrl,
+    documentRef: input.documentRef,
+    excerpt: input.excerpt,
+  });
 
-    // Version increment if same claim/entity already exists; never silently erase prior evidence
-    const prior = state.evidence.filter(
-      (e) => e.orgId === principal.orgId && e.contentHash === contentHash
-    );
-    const evidenceVersion = prior.length > 0 ? Math.max(...prior.map((p) => p.evidenceVersion)) + 1 : 1;
+  // Version increment if same claim/entity already exists; never silently erase prior evidence
+  const maxPrior = await getMaxEvidenceVersionForHash(principal.orgId, contentHash);
+  const evidenceVersion = maxPrior > 0 ? maxPrior + 1 : 1;
 
-    const record: EvidenceRecord = {
-      id: input.id || `EV-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
-      orgId: principal.orgId,
-      entityId: input.entityId,
-      restrictedRoomId: input.restrictedRoomId,
-      claim: input.claim.trim(),
-      classification: input.classification,
-      sourceUrl: input.sourceUrl?.trim() || undefined,
-      documentRef: input.documentRef.trim(),
-      excerpt: input.excerpt.trim(),
-      sourceType: input.sourceType,
-      sourceReliability: Math.max(0, Math.min(100, Math.round(input.sourceReliability))),
-      sectionRef: input.sectionRef?.trim() || undefined,
-      extractionMethod: input.extractionMethod.trim(),
-      evidenceVersion,
-      publishedAt: input.publishedAt,
-      retrievedAt: now,
-      citedEvidenceIds: input.citedEvidenceIds ?? [],
-      contradictsEvidenceIds: input.contradictsEvidenceIds ?? [],
-      contentHash,
-    };
+  const record: EvidenceRecord = {
+    id: input.id || `EV-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+    orgId: principal.orgId,
+    entityId: input.entityId,
+    restrictedRoomId: input.restrictedRoomId,
+    claim: input.claim.trim(),
+    classification: input.classification,
+    sourceUrl: input.sourceUrl?.trim() || undefined,
+    documentRef: input.documentRef.trim(),
+    excerpt: input.excerpt.trim(),
+    sourceType: input.sourceType,
+    sourceReliability: Math.max(0, Math.min(100, Math.round(input.sourceReliability))),
+    sectionRef: input.sectionRef?.trim() || undefined,
+    extractionMethod: input.extractionMethod.trim(),
+    evidenceVersion,
+    publishedAt: input.publishedAt,
+    retrievedAt: now,
+    citedEvidenceIds: input.citedEvidenceIds ?? [],
+    contradictsEvidenceIds: input.contradictsEvidenceIds ?? [],
+    contentHash,
+  };
 
-    state.evidence.unshift(record);
-    appendAuditLog(state, {
+  await Promise.all([
+    insertSingleEvidenceRow(record),
+    insertSingleAuditLogRow({
       orgId: principal.orgId,
       actorId: principal.userId,
       actorRole: principal.role,
@@ -151,9 +155,9 @@ export async function recordEvidence(
         sourceType: record.sourceType,
         entityId: record.entityId,
       },
-    });
-    return record;
-  });
+    }),
+  ]);
+  return record;
 }
 
 /**

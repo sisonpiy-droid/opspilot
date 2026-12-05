@@ -5,10 +5,9 @@
 // non-financial helpdesk actions in normalized `domain_records` per orgId.
 
 import {
-  appendAuditLog,
   getDomainRecord,
   hasRoleAtLeast,
-  mutatePlatformState,
+  insertSingleAuditLogRow,
   upsertDomainRecord,
 } from '../platform/store';
 import type { RequestPrincipal } from '../platform/types';
@@ -475,10 +474,9 @@ export async function saveOrgPolicyConfig(
     principal.orgName
   );
 
-  await upsertDomainRecord(principal, POLICY_RECORD_TYPE, ACTIVE_POLICY_KEY, merged);
-
-  await mutatePlatformState((state) => {
-    appendAuditLog(state, {
+  await Promise.all([
+    upsertDomainRecord(principal, POLICY_RECORD_TYPE, ACTIVE_POLICY_KEY, merged),
+    insertSingleAuditLogRow({
       orgId: principal.orgId,
       actorId: principal.userId,
       actorRole: principal.role,
@@ -492,8 +490,8 @@ export async function saveOrgPolicyConfig(
         permittedNonFinancial: merged.permittedAutomatedNonFinancialActions,
         note: note ?? 'Updated organisation policy',
       },
-    });
-  });
+    }),
+  ]);
 
   return merged;
 }

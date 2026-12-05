@@ -3,7 +3,12 @@
 // Never automatically equates capacity recovered with cash savings or mutates core policies.
 
 import crypto from 'node:crypto';
-import { appendAuditLog, loadPlatformState, mutatePlatformState } from './store';
+import {
+  insertSingleAuditLogRow,
+  insertSingleMemoryRow,
+  insertSingleOutcomeRow,
+  listOrgOutcomes,
+} from './store';
 import type { MetricBasis, OutcomeRecord, RequestPrincipal } from './types';
 
 export interface ImpactSummary {
@@ -71,8 +76,7 @@ export function computeImpactSummary(records: OutcomeRecord[]): ImpactSummary {
 export async function listOutcomesForOrg(
   principal: RequestPrincipal
 ): Promise<{ outcomes: OutcomeRecord[]; summary: ImpactSummary }> {
-  const state = await loadPlatformState();
-  const orgOutcomes = state.outcomes.filter((o) => o.orgId === principal.orgId);
+  const orgOutcomes = await listOrgOutcomes(principal.orgId);
   return {
     outcomes: orgOutcomes,
     summary: computeImpactSummary(orgOutcomes),
@@ -100,48 +104,29 @@ export async function recordOutcomeAndFeedback(
     throw new Error('Both expectedOutcome and actualOutcome are required.');
   }
 
-  return mutatePlatformState((state) => {
-    const now = new Date().toISOString();
-    const record: OutcomeRecord = {
-      id: `out_${crypto.randomBytes(5).toString('hex')}`,
-      orgId: principal.orgId,
-      runId: input.runId,
-      entityId: input.entityId,
-      category: input.category.trim() || 'workflow-outcome',
-      metricBasis: input.metricBasis,
-      recommendationAccepted: input.recommendationAccepted,
-      reworkRequired: Boolean(input.reworkRequired),
-      baselineMinutes: input.baselineMinutes,
-      actualMinutes: input.actualMinutes,
-      expectedOutcome: input.expectedOutcome.trim(),
-      actualOutcome: input.actualOutcome.trim(),
-      userCorrection: input.userCorrection?.trim() || undefined,
-      suggestedImprovement: input.suggestedImprovement?.trim() || undefined,
-      recordedBy: principal.email,
-      createdAt: now,
-    };
+  const now = new Date().toISOString();
+  const record: OutcomeRecord = {
+    id: `out_${crypto.randomBytes(5).toString('hex')}`,
+    orgId: principal.orgId,
+    runId: input.runId,
+    entityId: input.entityId,
+    category: input.category.trim() || 'workflow-outcome',
+    metricBasis: input.metricBasis,
+    recommendationAccepted: input.recommendationAccepted,
+    reworkRequired: Boolean(input.reworkRequired),
+    baselineMinutes: input.baselineMinutes,
+    actualMinutes: input.actualMinutes,
+    expectedOutcome: input.expectedOutcome.trim(),
+    actualOutcome: input.actualOutcome.trim(),
+    userCorrection: input.userCorrection?.trim() || undefined,
+    suggestedImprovement: input.suggestedImprovement?.trim() || undefined,
+    recordedBy: principal.email,
+    createdAt: now,
+  };
 
-    state.outcomes.unshift(record);
-
-    // Loop E: Preserve explicit user correction in episodic memory for future human-approved review.
-    // NEVER auto-mutates production code, permissions, or core policies.
-    if (record.userCorrection) {
-      state.memories.unshift({
-        id: `mem_fb_${crypto.randomBytes(4).toString('hex')}`,
-        orgId: principal.orgId,
-        layer: 'episodic',
-        entityId: record.entityId,
-        title: `Outcome Correction (${record.category})`,
-        content: `Expected: ${record.expectedOutcome} | Actual: ${record.actualOutcome} | User Correction: ${record.userCorrection}`,
-        tags: ['outcome-feedback', record.category, record.metricBasis],
-        sourceRef: `outcome:${record.id}`,
-        immutableOriginal: true,
-        createdBy: principal.userId,
-        createdAt: now,
-      });
-    }
-
-    appendAuditLog(state, {
+  const writes: Promise<unknown>[] = [
+    insertSingleOutcomeRow(record),
+    insertSingleAuditLogRow({
       orgId: principal.orgId,
       actorId: principal.userId,
       actorRole: principal.role,
@@ -153,9 +138,31 @@ export async function recordOutcomeAndFeedback(
         accepted: record.recommendationAccepted,
         hasCorrection: Boolean(record.userCorrection),
       },
-    });
-    return record;
-  });
+    }),
+  ];
+
+  // Loop E: Preserve explicit user correction in episodic memory for future human-approved review.
+  // NEVER auto-mutates production code, permissions, or core policies.
+  if (record.userCorrection) {
+    writes.push(
+      insertSingleMemoryRow({
+        id: `mem_fb_${crypto.randomBytes(4).toString('hex')}`,
+        orgId: principal.orgId,
+        layer: 'episodic',
+        entityId: record.entityId,
+        title: `Outcome Correction (${record.category})`,
+        content: `Expected: ${record.expectedOutcome} | Actual: ${record.actualOutcome} | User Correction: ${record.userCorrection}`,
+        tags: ['outcome-feedback', record.category, record.metricBasis],
+        sourceRef: `outcome:${record.id}`,
+        immutableOriginal: true,
+        createdBy: principal.userId,
+        createdAt: now,
+      })
+    );
+  }
+
+  await Promise.all(writes);
+  return record;
 }
 
 export function buildMonthlyImpactReportMarkdown(

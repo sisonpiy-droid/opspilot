@@ -4,16 +4,14 @@ import { getOrgDeploymentMode } from "@/lib/agent/preventionEngine";
 import { OPS_V3_HANDLER_KEYS } from "@/lib/agent/v3Handlers";
 import { isAuthSecretConfigured, resolvePrincipal } from "@/lib/platform/auth";
 import { listRegisteredStepHandlers } from "@/lib/platform/controlPlane";
-import { getDbStatusSummary, getStorageMode, loadPlatformState } from "@/lib/platform/store";
+import { SCHEMA_VERSION } from "@/lib/platform/db";
+import { getDbStatusSummary, getStorageMode } from "@/lib/platform/store";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const defaultMode = resolveDefaultMode();
-  const [principal, state] = await Promise.all([
-    resolvePrincipal(req),
-    loadPlatformState(),
-  ]);
+  const principal = await resolvePrincipal(req);
   const deploymentMode = await getOrgDeploymentMode(principal);
   const databaseStatus = getDbStatusSummary();
 
@@ -26,7 +24,7 @@ export async function GET(req: NextRequest) {
       serverLlmConfigured: defaultMode !== "LOCAL_POLICY_ENGINE",
       llmRoutingPolicy: "google-only-openrouter",
       storageMode: getStorageMode(),
-      schemaVersion: state.schemaVersion,
+      schemaVersion: SCHEMA_VERSION,
       databaseStatus,
       authSecretConfigured: isAuthSecretConfigured(),
       deploymentMode,

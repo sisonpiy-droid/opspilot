@@ -34,6 +34,7 @@ interface IntegrationsViewProps {
   activeSession: TriageSession | null;
   onUpdateTargets: (next: WebhookTarget[]) => void;
   onRecordDelivery: (delivery: WebhookDeliveryRecord) => void;
+  onTicketsChanged?: () => void;
 }
 
 function buildClientPreviewPayload(provider: WebhookProvider, session: TriageSession | null) {
@@ -94,6 +95,7 @@ export function IntegrationsView({
   activeSession,
   onUpdateTargets,
   onRecordDelivery,
+  onTicketsChanged,
 }: IntegrationsViewProps) {
   const triagedTickets = useMemo(() => tickets.filter((t) => t.session !== null), [tickets]);
   const [selectedSessionId, setSelectedSessionId] = useState<string>(
@@ -183,6 +185,7 @@ export function IntegrationsView({
         text: `Ingested ${json.ingestedCount ?? 0} real ticket(s) from ${provider} into live workspace.`,
       });
       await loadConnectors();
+      onTicketsChanged?.();
     } catch (err) {
       setConnectorFeedback({
         tone: "err",

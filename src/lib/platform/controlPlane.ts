@@ -6,11 +6,17 @@ import { getDb } from './db';
 import { callGoogleViaOpenRouter, isOpenRouterConfigured, VERIFIED_GOOGLE_MODELS } from './openrouter';
 import { extractCanonicalReadableText, safeFetchExternal } from './ssrf';
 import {
-  appendAuditLog,
   canPrincipalAccessRecord,
+  countRunningRunsForOrg,
+  findRunByIdempotencyKey,
   hasRoleAtLeast,
-  loadPlatformState,
-  mutatePlatformState,
+  insertSingleAuditLogRow,
+  insertSingleEvidenceRow,
+  insertSingleMemoryRow,
+  listOrgAgentRuns,
+  loadOrgMemoriesAndEvidence,
+  loadSingleAgentRun,
+  upsertSingleAgentRun,
 } from './store';
 import type {
   AgentCapabilityDef,
@@ -503,8 +509,8 @@ export async function listControlPlaneRuns(
     deadLetter: number;
   };
 }> {
-  const state = await loadPlatformState();
-  const accessible = state.runs.filter((r) => canPrincipalAccessRecord(principal, r));
+  const orgRuns = await listOrgAgentRuns(principal.orgId);
+  const accessible = orgRuns.filter((r) => canPrincipalAccessRecord(principal, r));
 
   const summary = {
     total: accessible.length,
@@ -554,137 +560,129 @@ export async function createControlPlaneRun(
     maxToolCalls: Math.max(1, Math.min(40, input.budget?.maxToolCalls ?? DEFAULT_BUDGET.maxToolCalls)),
   };
 
-  const created = await mutatePlatformState((state) => {
-    if (input.idempotencyKey) {
-      const existing = state.runs.find(
-        (r) => r.orgId === principal.orgId && r.idempotencyKey === input.idempotencyKey
-      );
-      if (existing) {
-        return { run: structuredClone(existing), deduplicated: true };
-      }
+  if (input.idempotencyKey) {
+    const existing = await findRunByIdempotencyKey(principal.orgId, input.idempotencyKey);
+    if (existing) {
+      return { run: structuredClone(existing), deduplicated: true };
     }
+  }
 
-    const activeCount = state.runs.filter(
-      (r) => r.orgId === principal.orgId && r.state === 'running'
-    ).length;
-    if (activeCount >= MAX_CONCURRENT_RUNS_PER_ORG) {
-      throw new Error(
-        `CONCURRENCY_LIMIT: Organisation already has ${activeCount} running workflow(s) (max ${MAX_CONCURRENT_RUNS_PER_ORG}).`
-      );
-    }
+  const activeCount = await countRunningRunsForOrg(principal.orgId);
+  if (activeCount >= MAX_CONCURRENT_RUNS_PER_ORG) {
+    throw new Error(
+      `CONCURRENCY_LIMIT: Organisation already has ${activeCount} running workflow(s) (max ${MAX_CONCURRENT_RUNS_PER_ORG}).`
+    );
+  }
 
-    const now = new Date().toISOString();
-    const plan = buildLoopPlan(input.loopType, input.customSteps);
-    const boundedSteps: WorkflowStepRecord[] = plan
-      .slice(0, budget.maxIterations)
-      .map((step, i) => ({
-        stepId: step.stepId,
-        handlerKey: step.handlerKey,
-        agentId: step.agentId,
-        name: step.name,
-        status: 'pending',
-        iteration: i + 1,
-        dependsOn: step.dependsOn,
-        input: step.input,
-        durationMs: 0,
-        summary: '',
-        evidenceIds: [],
-        telemetry: {
-          source: 'deterministic_local',
-          tokensInput: null,
-          tokensOutput: null,
-          costUsd: null,
-          claimsProduced: 0,
-          claimsSupported: 0,
-          toolCallsExecuted: 0,
-        },
-      }));
-
-    const requiresApproval =
-      input.approvalRequired ??
-      (input.loopType === 'C_decision' || input.loopType === 'D_execution');
-
-    const run: AgentRunRecord = {
-      id: `run_${crypto.randomBytes(5).toString('hex')}`,
-      orgId: principal.orgId,
-      workflowType: input.workflowType.trim() || `${input.loopType}_workflow`,
-      loopType: input.loopType,
-      trigger: input.trigger ?? 'manual',
-      objective: input.objective.trim(),
-      entityId: input.entityId,
-      restrictedRoomId: input.restrictedRoomId,
-      state: 'queued',
-      idempotencyKey: input.idempotencyKey,
-      workflowVersion: 'ascension-3.0',
-      modelVersion: isOpenRouterConfigured() ? VERIFIED_GOOGLE_MODELS.default : 'deterministic-runtime-v3',
-      promptVersion: 'v3.0',
-      inputRefs: input.inputRefs ?? {},
-      steps: boundedSteps,
+  const now = new Date().toISOString();
+  const plan = buildLoopPlan(input.loopType, input.customSteps);
+  const boundedSteps: WorkflowStepRecord[] = plan
+    .slice(0, budget.maxIterations)
+    .map((step, i) => ({
+      stepId: step.stepId,
+      handlerKey: step.handlerKey,
+      agentId: step.agentId,
+      name: step.name,
+      status: 'pending',
+      iteration: i + 1,
+      dependsOn: step.dependsOn,
+      input: step.input,
+      durationMs: 0,
+      summary: '',
       evidenceIds: [],
-      outputs: {},
-      validation: {
-        passed: false,
-        materialClaimsCount: 0,
-        supportedClaimsCount: 0,
-        unsupportedClaimsCount: 0,
-        evidenceCoveragePct: 0,
-        notes: [],
-      },
-      budget,
-      resourceUsage: {
-        iterationsUsed: 0,
-        toolCallsUsed: 0,
-        elapsedMs: 0,
-        telemetrySource: 'deterministic_local',
+      telemetry: {
+        source: 'deterministic_local',
         tokensInput: null,
         tokensOutput: null,
         costUsd: null,
-        tokensEstimated: null,
-        costEstimatedUsd: null,
+        claimsProduced: 0,
+        claimsSupported: 0,
+        toolCallsExecuted: 0,
       },
-      approvalRequired: requiresApproval,
-      approvalReason:
-        input.approvalReason ??
-        (requiresApproval
-          ? 'Human approval required before external execution or capital/policy decision.'
-          : undefined),
-      retryCount: 0,
-      maxRetries: 2,
-      errorHistory: [],
-      followUpConditions: ['Re-run on material external source delta or explicit user feedback.'],
-      leaseOwner: null,
-      leaseExpiresAt: null,
-      checkpointStepIndex: 0,
-      createdBy: principal.userId,
-      createdAt: now,
-      updatedAt: now,
-    };
+    }));
 
-    state.runs.unshift(run);
-    appendAuditLog(state, {
-      orgId: principal.orgId,
-      actorId: principal.userId,
-      actorRole: principal.role,
-      action: 'control_plane.run_created',
-      resourceType: 'agent_run',
-      resourceId: run.id,
-      details: {
-        loopType: run.loopType,
-        workflowType: run.workflowType,
-        trigger: run.trigger,
-        stepHandlers: run.steps.map((s) => s.handlerKey),
-      },
-    });
+  const requiresApproval =
+    input.approvalRequired ??
+    (input.loopType === 'C_decision' || input.loopType === 'D_execution');
 
-    return { run: structuredClone(run), deduplicated: false };
+  const run: AgentRunRecord = {
+    id: `run_${crypto.randomBytes(5).toString('hex')}`,
+    orgId: principal.orgId,
+    workflowType: input.workflowType.trim() || `${input.loopType}_workflow`,
+    loopType: input.loopType,
+    trigger: input.trigger ?? 'manual',
+    objective: input.objective.trim(),
+    entityId: input.entityId,
+    restrictedRoomId: input.restrictedRoomId,
+    state: 'queued',
+    idempotencyKey: input.idempotencyKey,
+    workflowVersion: 'ascension-3.0',
+    modelVersion: isOpenRouterConfigured() ? VERIFIED_GOOGLE_MODELS.default : 'deterministic-runtime-v3',
+    promptVersion: 'v3.0',
+    inputRefs: input.inputRefs ?? {},
+    steps: boundedSteps,
+    evidenceIds: [],
+    outputs: {},
+    validation: {
+      passed: false,
+      materialClaimsCount: 0,
+      supportedClaimsCount: 0,
+      unsupportedClaimsCount: 0,
+      evidenceCoveragePct: 0,
+      notes: [],
+    },
+    budget,
+    resourceUsage: {
+      iterationsUsed: 0,
+      toolCallsUsed: 0,
+      elapsedMs: 0,
+      telemetrySource: 'deterministic_local',
+      tokensInput: null,
+      tokensOutput: null,
+      costUsd: null,
+      tokensEstimated: null,
+      costEstimatedUsd: null,
+    },
+    approvalRequired: requiresApproval,
+    approvalReason:
+      input.approvalReason ??
+      (requiresApproval
+        ? 'Human approval required before external execution or capital/policy decision.'
+        : undefined),
+    retryCount: 0,
+    maxRetries: 2,
+    errorHistory: [],
+    followUpConditions: ['Re-run on material external source delta or explicit user feedback.'],
+    leaseOwner: null,
+    leaseExpiresAt: null,
+    checkpointStepIndex: 0,
+    createdBy: principal.userId,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await upsertSingleAgentRun(run);
+  await insertSingleAuditLogRow({
+    orgId: principal.orgId,
+    actorId: principal.userId,
+    actorRole: principal.role,
+    action: 'control_plane.run_created',
+    resourceType: 'agent_run',
+    resourceId: run.id,
+    details: {
+      loopType: run.loopType,
+      workflowType: run.workflowType,
+      trigger: run.trigger,
+      stepHandlers: run.steps.map((s) => s.handlerKey),
+    },
   });
 
-  if (!created.deduplicated && !input.queueOnly) {
-    const executed = await executeRunWithLease(created.run.id, `inline_${process.pid}`);
+  if (!input.queueOnly) {
+    const executed = await executeRunWithLease(run.id, `inline_${process.pid}`);
     if (executed) return { run: structuredClone(executed), deduplicated: false };
   }
 
-  return created;
+  return { run: structuredClone(run), deduplicated: false };
 }
 
 export async function executeRunWithLease(
@@ -695,44 +693,48 @@ export async function executeRunWithLease(
   const startWall = performance.now();
   const leaseExpiry = new Date(Date.now() + DEFAULT_LEASE_MS).toISOString();
 
-  const acquired = await mutatePlatformState((state) => {
-    const run = state.runs.find((r) => r.id === runId);
-    if (!run) return null;
-    if (
-      run.state === 'cancelled' ||
-      run.state === 'paused' ||
-      run.state === 'completed' ||
-      run.state === 'dead_letter' ||
-      run.state === 'failed'
-    ) {
-      return { run: structuredClone(run), leased: false };
-    }
-    const nowMs = Date.now();
-    const existingLeaseActive =
-      run.leaseOwner &&
-      run.leaseOwner !== workerId &&
-      run.leaseExpiresAt &&
-      new Date(run.leaseExpiresAt).getTime() > nowMs;
-    if (existingLeaseActive) {
-      return { run: structuredClone(run), leased: false };
-    }
+  const initialRun = await loadSingleAgentRun(runId);
+  if (!initialRun) return null;
+  if (
+    initialRun.state === 'cancelled' ||
+    initialRun.state === 'paused' ||
+    initialRun.state === 'completed' ||
+    initialRun.state === 'dead_letter' ||
+    initialRun.state === 'failed'
+  ) {
+    return structuredClone(initialRun);
+  }
+  const nowMs = Date.now();
+  const existingLeaseActive =
+    initialRun.leaseOwner &&
+    initialRun.leaseOwner !== workerId &&
+    initialRun.leaseExpiresAt &&
+    new Date(initialRun.leaseExpiresAt).getTime() > nowMs;
+  if (existingLeaseActive) {
+    return structuredClone(initialRun);
+  }
 
-    run.state = 'running';
-    run.leaseOwner = workerId;
-    run.leaseExpiresAt = leaseExpiry;
-    run.updatedAt = new Date().toISOString();
-    return { run: structuredClone(run), leased: true };
-  });
+  initialRun.state = 'running';
+  initialRun.leaseOwner = workerId;
+  initialRun.leaseExpiresAt = leaseExpiry;
+  initialRun.updatedAt = new Date().toISOString();
+  await upsertSingleAgentRun(initialRun);
 
-  if (!acquired) return null;
-  if (!acquired.leased) return acquired.run;
+  // Load org memories & evidence once per worker lease tick (targeted 2-table query)
+  const principalScope = {
+    orgId: initialRun.orgId,
+    role: 'analyst' as const,
+    restrictedRoomIds: initialRun.restrictedRoomId ? [initialRun.restrictedRoomId] : [],
+  };
+  const orgCtx = await loadOrgMemoriesAndEvidence(initialRun.orgId);
+  const scopedMemories = orgCtx.memories.filter((m) => canPrincipalAccessRecord(principalScope, m));
+  const scopedEvidence = orgCtx.evidence.filter((e) => canPrincipalAccessRecord(principalScope, e));
 
   let stepsExecutedThisTick = 0;
   const maxSteps = options?.maxStepsPerTick ?? 100;
 
   while (stepsExecutedThisTick < maxSteps) {
-    const state = await loadPlatformState();
-    const run = state.runs.find((r) => r.id === runId);
+    const run = await loadSingleAgentRun(runId);
     if (!run || run.state !== 'running') return run ? structuredClone(run) : null;
 
     const nextIdx = run.steps.findIndex((s) => s.status === 'pending' || s.status === 'running');
@@ -745,34 +747,27 @@ export async function executeRunWithLease(
       run.resourceUsage.toolCallsUsed >= run.budget.maxToolCalls ||
       performance.now() - startWall > run.budget.maxElapsedMs
     ) {
-      await mutatePlatformState((st) => {
-        const r = st.runs.find((x) => x.id === runId);
-        if (!r) return;
-        for (const s of r.steps) {
-          if (s.status === 'pending') s.status = 'skipped';
-        }
-        r.validation.notes.push('Terminated cleanly at configured execution budget bound.');
-        r.state = 'completed';
-        r.leaseOwner = null;
-        r.leaseExpiresAt = null;
-        r.updatedAt = new Date().toISOString();
-      });
+      for (const s of run.steps) {
+        if (s.status === 'pending') s.status = 'skipped';
+      }
+      run.validation.notes.push('Terminated cleanly at configured execution budget bound.');
+      run.state = 'completed';
+      run.leaseOwner = null;
+      run.leaseExpiresAt = null;
+      run.updatedAt = new Date().toISOString();
+      await upsertSingleAgentRun(run);
       break;
     }
 
     if (run.approvalRequired && !run.approvedBy && nextIdx === run.steps.length - 1) {
-      const gated = await mutatePlatformState((st) => {
-        const r = st.runs.find((x) => x.id === runId);
-        if (!r) return null;
-        r.steps[nextIdx].status = 'awaiting_approval';
-        r.state = 'awaiting_approval';
-        r.checkpointStepIndex = nextIdx;
-        r.leaseOwner = null;
-        r.leaseExpiresAt = null;
-        r.updatedAt = new Date().toISOString();
-        return structuredClone(r);
-      });
-      return gated;
+      run.steps[nextIdx].status = 'awaiting_approval';
+      run.state = 'awaiting_approval';
+      run.checkpointStepIndex = nextIdx;
+      run.leaseOwner = null;
+      run.leaseExpiresAt = null;
+      run.updatedAt = new Date().toISOString();
+      await upsertSingleAgentRun(run);
+      return structuredClone(run);
     }
 
     const dependencyOutputs: Record<string, Record<string, unknown>> = {};
@@ -787,67 +782,48 @@ export async function executeRunWithLease(
     }
 
     if (missingDep) {
-      const blocked = await mutatePlatformState((st) => {
-        const r = st.runs.find((x) => x.id === runId);
-        if (!r) return null;
-        const target = r.steps[nextIdx];
-        target.status = 'blocked';
-        target.error = `BLOCKED: Upstream dependency step "${missingDep}" has not completed.`;
-        r.state = 'blocked';
-        r.errorHistory.push({
-          timestamp: new Date().toISOString(),
-          message: target.error,
-          stepId: target.stepId,
-        });
-        r.leaseOwner = null;
-        r.leaseExpiresAt = null;
-        r.updatedAt = new Date().toISOString();
-        return structuredClone(r);
+      const target = run.steps[nextIdx];
+      target.status = 'blocked';
+      target.error = `BLOCKED: Upstream dependency step "${missingDep}" has not completed.`;
+      run.state = 'blocked';
+      run.errorHistory.push({
+        timestamp: new Date().toISOString(),
+        message: target.error,
+        stepId: target.stepId,
       });
-      return blocked;
+      run.leaseOwner = null;
+      run.leaseExpiresAt = null;
+      run.updatedAt = new Date().toISOString();
+      await upsertSingleAgentRun(run);
+      return structuredClone(run);
     }
 
     const handler = stepHandlerRegistry.get(step.handlerKey);
     if (!handler) {
-      const failed = await mutatePlatformState((st) => {
-        const r = st.runs.find((x) => x.id === runId);
-        if (!r) return null;
-        const target = r.steps[nextIdx];
-        target.status = 'failed';
-        target.error = `HANDLER_NOT_REGISTERED: No executable handler registered for "${target.handlerKey}".`;
-        r.retryCount += 1;
-        r.errorHistory.push({
-          timestamp: new Date().toISOString(),
-          message: target.error,
-          stepId: target.stepId,
-        });
-        r.state = r.retryCount >= r.maxRetries ? 'dead_letter' : 'failed';
-        r.leaseOwner = null;
-        r.leaseExpiresAt = null;
-        r.updatedAt = new Date().toISOString();
-        return structuredClone(r);
+      const target = run.steps[nextIdx];
+      target.status = 'failed';
+      target.error = `HANDLER_NOT_REGISTERED: No executable handler registered for "${target.handlerKey}".`;
+      run.retryCount += 1;
+      run.errorHistory.push({
+        timestamp: new Date().toISOString(),
+        message: target.error,
+        stepId: target.stepId,
       });
-      return failed;
+      run.state = run.retryCount >= run.maxRetries ? 'dead_letter' : 'failed';
+      run.leaseOwner = null;
+      run.leaseExpiresAt = null;
+      run.updatedAt = new Date().toISOString();
+      await upsertSingleAgentRun(run);
+      return structuredClone(run);
     }
 
     const stepStartedAt = new Date().toISOString();
     const stepT0 = performance.now();
-    await mutatePlatformState((st) => {
-      const r = st.runs.find((x) => x.id === runId);
-      if (!r) return;
-      r.steps[nextIdx].status = 'running';
-      r.steps[nextIdx].startedAt = stepStartedAt;
-      r.leaseExpiresAt = new Date(Date.now() + DEFAULT_LEASE_MS).toISOString();
-      r.updatedAt = stepStartedAt;
-    });
-
-    const principalScope = {
-      orgId: run.orgId,
-      role: 'analyst' as const,
-      restrictedRoomIds: run.restrictedRoomId ? [run.restrictedRoomId] : [],
-    };
-    const scopedMemories = state.memories.filter((m) => canPrincipalAccessRecord(principalScope, m));
-    const scopedEvidence = state.evidence.filter((e) => canPrincipalAccessRecord(principalScope, e));
+    run.steps[nextIdx].status = 'running';
+    run.steps[nextIdx].startedAt = stepStartedAt;
+    run.leaseExpiresAt = new Date(Date.now() + DEFAULT_LEASE_MS).toISOString();
+    run.updatedAt = stepStartedAt;
+    await upsertSingleAgentRun(run);
 
     const newlyRecordedEvidenceIds: string[] = [];
 
@@ -884,9 +860,7 @@ export async function executeRunWithLease(
           reviewStatus: 'unreviewed',
           contentHash,
         };
-        await mutatePlatformState((st) => {
-          st.evidence.unshift(rec);
-        });
+        await insertSingleEvidenceRow(rec);
         newlyRecordedEvidenceIds.push(rec.id);
         scopedEvidence.unshift(rec);
         return rec;
@@ -906,9 +880,7 @@ export async function executeRunWithLease(
           createdBy: `agent:${step.agentId}`,
           createdAt: new Date().toISOString(),
         };
-        await mutatePlatformState((st) => {
-          st.memories.unshift(rec);
-        });
+        await insertSingleMemoryRow(rec);
         scopedMemories.unshift(rec);
         return rec;
       },
@@ -932,123 +904,117 @@ export async function executeRunWithLease(
     const durationMs = Math.max(0, Math.round(performance.now() - stepT0));
     const completedAt = new Date().toISOString();
 
-    const afterStep = await mutatePlatformState((st) => {
-      const r = st.runs.find((x) => x.id === runId);
-      if (!r) return null;
-      const target = r.steps[nextIdx];
-      target.status = result.status;
-      target.completedAt = completedAt;
-      target.durationMs = durationMs;
-      target.summary = result.summary;
-      target.output = result.output;
-      target.evidenceIds = [...new Set([...(result.evidenceIds ?? []), ...newlyRecordedEvidenceIds])];
-      target.error = result.error;
-      target.telemetry = {
-        source: result.telemetry?.source ?? 'deterministic_local',
-        modelUsed: result.telemetry?.modelUsed,
-        tokensInput: result.telemetry?.tokensInput ?? null,
-        tokensOutput: result.telemetry?.tokensOutput ?? null,
-        costUsd: result.telemetry?.costUsd ?? null,
-        claimsProduced: result.claimsProduced ?? 0,
-        claimsSupported: result.claimsSupported ?? 0,
-        toolCallsExecuted: result.toolCallsExecuted ?? 1,
-      };
+    const target = run.steps[nextIdx];
+    target.status = result.status;
+    target.completedAt = completedAt;
+    target.durationMs = durationMs;
+    target.summary = result.summary;
+    target.output = result.output;
+    target.evidenceIds = [...new Set([...(result.evidenceIds ?? []), ...newlyRecordedEvidenceIds])];
+    target.error = result.error;
+    target.telemetry = {
+      source: result.telemetry?.source ?? 'deterministic_local',
+      modelUsed: result.telemetry?.modelUsed,
+      tokensInput: result.telemetry?.tokensInput ?? null,
+      tokensOutput: result.telemetry?.tokensOutput ?? null,
+      costUsd: result.telemetry?.costUsd ?? null,
+      claimsProduced: result.claimsProduced ?? 0,
+      claimsSupported: result.claimsSupported ?? 0,
+      toolCallsExecuted: result.toolCallsExecuted ?? 1,
+    };
 
-      r.evidenceIds = [...new Set([...r.evidenceIds, ...target.evidenceIds])];
-      r.resourceUsage.iterationsUsed += 1;
-      r.resourceUsage.toolCallsUsed += target.telemetry.toolCallsExecuted;
-      r.resourceUsage.elapsedMs += durationMs;
+    run.evidenceIds = [...new Set([...run.evidenceIds, ...target.evidenceIds])];
+    run.resourceUsage.iterationsUsed += 1;
+    run.resourceUsage.toolCallsUsed += target.telemetry.toolCallsExecuted;
+    run.resourceUsage.elapsedMs += durationMs;
 
-      if (target.telemetry.tokensInput !== null) {
-        r.resourceUsage.tokensInput = (r.resourceUsage.tokensInput ?? 0) + target.telemetry.tokensInput;
-        r.resourceUsage.telemetrySource = 'provider_reported';
-      }
-      if (target.telemetry.tokensOutput !== null) {
-        r.resourceUsage.tokensOutput = (r.resourceUsage.tokensOutput ?? 0) + target.telemetry.tokensOutput;
-      }
-      if (target.telemetry.costUsd !== null) {
-        r.resourceUsage.costUsd = Number(((r.resourceUsage.costUsd ?? 0) + target.telemetry.costUsd).toFixed(6));
-      }
-
-      if (result.status === 'failed' || result.status === 'blocked') {
-        r.retryCount += result.status === 'failed' ? 1 : 0;
-        r.errorHistory.push({
-          timestamp: completedAt,
-          message: result.error || result.summary,
-          stepId: target.stepId,
-        });
-        r.state =
-          result.status === 'blocked'
-            ? 'blocked'
-            : r.retryCount >= r.maxRetries
-              ? 'dead_letter'
-              : 'failed';
-        r.leaseOwner = null;
-        r.leaseExpiresAt = null;
-        r.updatedAt = completedAt;
-        return structuredClone(r);
-      }
-
-      r.checkpointStepIndex = nextIdx + 1;
-      r.updatedAt = completedAt;
-      return structuredClone(r);
-    });
-
-    if (!afterStep || afterStep.state !== 'running') {
-      return afterStep;
+    if (target.telemetry.tokensInput !== null) {
+      run.resourceUsage.tokensInput = (run.resourceUsage.tokensInput ?? 0) + target.telemetry.tokensInput;
+      run.resourceUsage.telemetrySource = 'provider_reported';
     }
+    if (target.telemetry.tokensOutput !== null) {
+      run.resourceUsage.tokensOutput = (run.resourceUsage.tokensOutput ?? 0) + target.telemetry.tokensOutput;
+    }
+    if (target.telemetry.costUsd !== null) {
+      run.resourceUsage.costUsd = Number(((run.resourceUsage.costUsd ?? 0) + target.telemetry.costUsd).toFixed(6));
+    }
+
+    if (result.status === 'failed' || result.status === 'blocked') {
+      run.retryCount += result.status === 'failed' ? 1 : 0;
+      run.errorHistory.push({
+        timestamp: completedAt,
+        message: result.error || result.summary,
+        stepId: target.stepId,
+      });
+      run.state =
+        result.status === 'blocked'
+          ? 'blocked'
+          : run.retryCount >= run.maxRetries
+            ? 'dead_letter'
+            : 'failed';
+      run.leaseOwner = null;
+      run.leaseExpiresAt = null;
+      run.updatedAt = completedAt;
+      await upsertSingleAgentRun(run);
+      return structuredClone(run);
+    }
+
+    run.checkpointStepIndex = nextIdx + 1;
+    run.updatedAt = completedAt;
+    await upsertSingleAgentRun(run);
 
     stepsExecutedThisTick += 1;
   }
 
-  return mutatePlatformState((st) => {
-    const r = st.runs.find((x) => x.id === runId);
-    if (!r) return null;
-    const allDone = r.steps.every((s) => s.status === 'completed' || s.status === 'skipped');
-    if (allDone && r.state === 'running') {
-      const materialClaims = r.steps.reduce((acc, s) => acc + (s.telemetry.claimsProduced || 0), 0);
-      const supportedClaims = r.steps.reduce((acc, s) => acc + (s.telemetry.claimsSupported || 0), 0);
-      const unsupportedClaims = Math.max(0, materialClaims - supportedClaims);
-      const coveragePct =
-        r.evidenceIds.length === 0 || materialClaims === 0
-          ? 0
-          : Math.round((supportedClaims / materialClaims) * 100);
+  const finalRun = await loadSingleAgentRun(runId);
+  if (!finalRun) return null;
 
-      const finalOutputs: Record<string, unknown> = {
-        stepOutputs: Object.fromEntries(r.steps.map((s) => [s.stepId, s.output ?? {}])),
-        linkedEvidenceIds: r.evidenceIds,
-        terminationReason: 'all_steps_verified_within_budget',
-      };
-      const lastCompleted = [...r.steps].reverse().find((s) => s.status === 'completed');
-      if (lastCompleted) {
-        finalOutputs.summary = lastCompleted.summary;
-      }
+  const allDone = finalRun.steps.every((s) => s.status === 'completed' || s.status === 'skipped');
+  if (allDone && finalRun.state === 'running') {
+    const materialClaims = finalRun.steps.reduce((acc, s) => acc + (s.telemetry.claimsProduced || 0), 0);
+    const supportedClaims = finalRun.steps.reduce((acc, s) => acc + (s.telemetry.claimsSupported || 0), 0);
+    const unsupportedClaims = Math.max(0, materialClaims - supportedClaims);
+    const coveragePct =
+      finalRun.evidenceIds.length === 0 || materialClaims === 0
+        ? 0
+        : Math.round((supportedClaims / materialClaims) * 100);
 
-      r.state = 'completed';
-      r.outputs = finalOutputs;
-      r.validation = {
-        passed: unsupportedClaims === 0 && (materialClaims === 0 || r.evidenceIds.length > 0),
-        materialClaimsCount: materialClaims,
-        supportedClaimsCount: supportedClaims,
-        unsupportedClaimsCount: unsupportedClaims,
-        evidenceCoveragePct: coveragePct,
-        notes: [
-          `Executed ${r.resourceUsage.iterationsUsed}/${r.steps.length} real registered step handler(s) in ${r.resourceUsage.elapsedMs}ms.`,
-          r.evidenceIds.length > 0
-            ? `${supportedClaims}/${materialClaims} material claim(s) grounded across ${r.evidenceIds.length} evidence record(s).`
-            : 'No supporting evidence records exist yet (0% evidence coverage).',
-        ],
-      };
-      r.leaseOwner = null;
-      r.leaseExpiresAt = null;
-      r.updatedAt = new Date().toISOString();
-    } else if (r.state === 'running') {
-      r.leaseOwner = null;
-      r.leaseExpiresAt = null;
-      r.updatedAt = new Date().toISOString();
+    const finalOutputs: Record<string, unknown> = {
+      stepOutputs: Object.fromEntries(finalRun.steps.map((s) => [s.stepId, s.output ?? {}])),
+      linkedEvidenceIds: finalRun.evidenceIds,
+      terminationReason: 'all_steps_verified_within_budget',
+    };
+    const lastCompleted = [...finalRun.steps].reverse().find((s) => s.status === 'completed');
+    if (lastCompleted) {
+      finalOutputs.summary = lastCompleted.summary;
     }
-    return structuredClone(r);
-  });
+
+    finalRun.state = 'completed';
+    finalRun.outputs = finalOutputs;
+    finalRun.validation = {
+      passed: unsupportedClaims === 0 && (materialClaims === 0 || finalRun.evidenceIds.length > 0),
+      materialClaimsCount: materialClaims,
+      supportedClaimsCount: supportedClaims,
+      unsupportedClaimsCount: unsupportedClaims,
+      evidenceCoveragePct: coveragePct,
+      notes: [
+        `Executed ${finalRun.resourceUsage.iterationsUsed}/${finalRun.steps.length} real registered step handler(s) in ${finalRun.resourceUsage.elapsedMs}ms.`,
+        finalRun.evidenceIds.length > 0
+          ? `${supportedClaims}/${materialClaims} material claim(s) grounded across ${finalRun.evidenceIds.length} evidence record(s).`
+          : 'No supporting evidence records exist yet (0% evidence coverage).',
+      ],
+    };
+    finalRun.leaseOwner = null;
+    finalRun.leaseExpiresAt = null;
+    finalRun.updatedAt = new Date().toISOString();
+    await upsertSingleAgentRun(finalRun);
+  } else if (finalRun.state === 'running') {
+    finalRun.leaseOwner = null;
+    finalRun.leaseExpiresAt = null;
+    finalRun.updatedAt = new Date().toISOString();
+    await upsertSingleAgentRun(finalRun);
+  }
+  return structuredClone(finalRun);
 }
 
 export async function claimAndExecutePendingRuns(
@@ -1093,91 +1059,91 @@ export async function controlRunLifecycle(
     throw new Error('FORBIDDEN: Only Partner or Admin roles may approve or reject gated runs.');
   }
 
+  const run = await loadSingleAgentRun(runId);
+  if (!run || !canPrincipalAccessRecord(principal, run)) {
+    throw new Error('Run not found or access denied.');
+  }
+
   let shouldAdvance = false;
-  const updated = await mutatePlatformState((state) => {
-    const run = state.runs.find((r) => r.id === runId && canPrincipalAccessRecord(principal, r));
-    if (!run) throw new Error('Run not found or access denied.');
+  const now = new Date().toISOString();
+  switch (action) {
+    case 'pause':
+      if (run.state === 'completed' || run.state === 'cancelled') {
+        throw new Error(`Cannot pause run in state ${run.state}.`);
+      }
+      run.state = 'paused';
+      run.leaseOwner = null;
+      run.leaseExpiresAt = null;
+      break;
+    case 'resume':
+      if (run.state !== 'paused' && run.state !== 'queued' && run.state !== 'blocked') {
+        throw new Error(`Cannot resume run in state ${run.state}.`);
+      }
+      for (const s of run.steps) {
+        if (s.status === 'blocked') {
+          s.status = 'pending';
+          s.error = undefined;
+        }
+      }
+      run.state = 'queued';
+      shouldAdvance = true;
+      break;
+    case 'cancel':
+      run.state = 'cancelled';
+      run.leaseOwner = null;
+      run.leaseExpiresAt = null;
+      if (note) run.validation.notes.push(`Cancelled: ${note}`);
+      break;
+    case 'approve':
+      if (run.state !== 'awaiting_approval') {
+        throw new Error(`Run is not awaiting approval (current state: ${run.state}).`);
+      }
+      run.approvedBy = principal.email;
+      run.approvedAt = now;
+      for (const s of run.steps) {
+        if (s.status === 'awaiting_approval') s.status = 'pending';
+      }
+      run.state = 'queued';
+      if (note) run.validation.notes.push(`Approved by ${principal.email}: ${note}`);
+      shouldAdvance = true;
+      break;
+    case 'reject':
+      if (run.state !== 'awaiting_approval') {
+        throw new Error(`Run is not awaiting approval (current state: ${run.state}).`);
+      }
+      run.state = 'cancelled';
+      run.validation.notes.push(`Rejected by ${principal.email}${note ? `: ${note}` : ''}`);
+      break;
+    case 'retry_dlq':
+      if (run.state !== 'dead_letter' && run.state !== 'failed' && run.state !== 'blocked') {
+        throw new Error('Run is not in dead_letter/failed/blocked state.');
+      }
+      for (const s of run.steps) {
+        if (s.status === 'failed' || s.status === 'blocked') {
+          s.status = 'pending';
+          s.error = undefined;
+        }
+      }
+      run.state = 'queued';
+      shouldAdvance = true;
+      break;
+  }
 
-    const now = new Date().toISOString();
-    switch (action) {
-      case 'pause':
-        if (run.state === 'completed' || run.state === 'cancelled') {
-          throw new Error(`Cannot pause run in state ${run.state}.`);
-        }
-        run.state = 'paused';
-        run.leaseOwner = null;
-        run.leaseExpiresAt = null;
-        break;
-      case 'resume':
-        if (run.state !== 'paused' && run.state !== 'queued' && run.state !== 'blocked') {
-          throw new Error(`Cannot resume run in state ${run.state}.`);
-        }
-        for (const s of run.steps) {
-          if (s.status === 'blocked') {
-            s.status = 'pending';
-            s.error = undefined;
-          }
-        }
-        run.state = 'queued';
-        shouldAdvance = true;
-        break;
-      case 'cancel':
-        run.state = 'cancelled';
-        run.leaseOwner = null;
-        run.leaseExpiresAt = null;
-        if (note) run.validation.notes.push(`Cancelled: ${note}`);
-        break;
-      case 'approve':
-        if (run.state !== 'awaiting_approval') {
-          throw new Error(`Run is not awaiting approval (current state: ${run.state}).`);
-        }
-        run.approvedBy = principal.email;
-        run.approvedAt = now;
-        for (const s of run.steps) {
-          if (s.status === 'awaiting_approval') s.status = 'pending';
-        }
-        run.state = 'queued';
-        if (note) run.validation.notes.push(`Approved by ${principal.email}: ${note}`);
-        shouldAdvance = true;
-        break;
-      case 'reject':
-        if (run.state !== 'awaiting_approval') {
-          throw new Error(`Run is not awaiting approval (current state: ${run.state}).`);
-        }
-        run.state = 'cancelled';
-        run.validation.notes.push(`Rejected by ${principal.email}${note ? `: ${note}` : ''}`);
-        break;
-      case 'retry_dlq':
-        if (run.state !== 'dead_letter' && run.state !== 'failed' && run.state !== 'blocked') {
-          throw new Error('Run is not in dead_letter/failed/blocked state.');
-        }
-        for (const s of run.steps) {
-          if (s.status === 'failed' || s.status === 'blocked') {
-            s.status = 'pending';
-            s.error = undefined;
-          }
-        }
-        run.state = 'queued';
-        shouldAdvance = true;
-        break;
-    }
-
-    run.updatedAt = now;
-    appendAuditLog(state, {
-      orgId: principal.orgId,
-      actorId: principal.userId,
-      actorRole: principal.role,
-      action: `control_plane.run_${action}`,
-      resourceType: 'agent_run',
-      resourceId: run.id,
-      details: { action, note: note ?? '' },
-    });
-    return structuredClone(run);
+  run.updatedAt = now;
+  await upsertSingleAgentRun(run);
+  await insertSingleAuditLogRow({
+    orgId: principal.orgId,
+    actorId: principal.userId,
+    actorRole: principal.role,
+    action: `control_plane.run_${action}`,
+    resourceType: 'agent_run',
+    resourceId: run.id,
+    details: { action, note: note ?? '' },
   });
 
   if (shouldAdvance) {
     const advanced = await executeRunWithLease(runId, `lifecycle_${process.pid}`);
     if (advanced) return structuredClone(advanced);
   }
-  return updated;
+  return structuredClone(run);
 }

@@ -62,8 +62,10 @@ export async function POST(req: NextRequest) {
     });
 
     let controlPlaneRun = null;
-    if (body?.runControlPlaneLoop && principal.authenticated) {
-      assertRole(principal, 'analyst');
+    if (body?.runControlPlaneLoop) {
+      if (principal.authenticated) {
+        assertRole(principal, 'analyst');
+      }
       const res = await createOpsPilotLoopRun(principal, {
         objective:
           body.objective?.trim() ||

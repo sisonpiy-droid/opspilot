@@ -12,7 +12,7 @@ import {
   getOpenRouterApiKey,
   normalizeGoogleModelId,
 } from './openrouter';
-import { mutatePlatformState } from './store';
+import { recordSingleGatewayMetric } from './store';
 
 export type GatewayTaskKind = 'fast_extract' | 'deep_reasoning' | 'deterministic_math';
 export type GatewayProvider = 'local' | 'openrouter' | 'gemini';
@@ -183,16 +183,7 @@ async function recordGatewayMetrics(
   failure: boolean
 ): Promise<void> {
   try {
-    await mutatePlatformState((state) => {
-      const m = state.gatewayMetrics;
-      const prevTotal = m.totalCalls;
-      m.totalCalls += 1;
-      if (cacheHit) m.cacheHits += 1;
-      if (fallback) m.fallbackCount += 1;
-      if (failure) m.failureCount += 1;
-      m.avgLatencyMs = Number(((m.avgLatencyMs * prevTotal + latencyMs) / m.totalCalls).toFixed(1));
-      m.routes[routeKey] = (m.routes[routeKey] ?? 0) + 1;
-    });
+    await recordSingleGatewayMetric(routeKey, latencyMs, cacheHit, fallback, failure);
   } catch {
     // Telemetry must never crash primary execution
   }

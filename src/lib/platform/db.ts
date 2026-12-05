@@ -326,6 +326,7 @@ INSERT OR IGNORE INTO ascension_schema_migrations (version) VALUES ('0002_ascens
 let activeDb: RelationalDb | null = null;
 let activeDbPath = '';
 let activePgPool: Pool | null = null;
+let activePgInitPromise: Promise<RelationalDb> | null = null;
 let lastPgError: string | null = null;
 
 export function getDatabaseStatus(): DatabaseStatus {
@@ -467,11 +468,25 @@ async function createPostgresAdapter(connectionString: string): Promise<Relation
     ssl: isLocal ? undefined : { rejectUnauthorized: isNeon ? true : false },
   });
 
-  // Apply normalized V3 schema if migrations table is missing our version
-  const migrationPath = path.join(process.cwd(), 'db', 'migrations', '0002_ascension_v3_normalized.sql');
-  if (fs.existsSync(migrationPath)) {
-    const ddl = fs.readFileSync(migrationPath, 'utf-8');
-    await pool.query(ddl);
+  // Fast-path cold start: check ascension_schema_migrations first and skip full DDL if already applied
+  let migrationApplied = false;
+  try {
+    const check = await pool.query<{ version: string }>(
+      'SELECT version FROM ascension_schema_migrations WHERE version = $1 LIMIT 1',
+      [SCHEMA_VERSION]
+    );
+    migrationApplied = check.rows.length > 0;
+  } catch {
+    // Migrations table does not exist yet on a fresh database; run full DDL below
+    migrationApplied = false;
+  }
+
+  if (!migrationApplied) {
+    const migrationPath = path.join(process.cwd(), 'db', 'migrations', '0002_ascension_v3_normalized.sql');
+    if (fs.existsSync(migrationPath)) {
+      const ddl = fs.readFileSync(migrationPath, 'utf-8');
+      await pool.query(ddl);
+    }
   }
   activePgPool = pool;
 
@@ -520,14 +535,22 @@ export async function getDb(): Promise<RelationalDb> {
   const pgUrl = process.env.DATABASE_URL?.trim();
   if (pgUrl) {
     if (activeDb && activeDb.kind === 'postgresql') return activeDb;
-    try {
-      lastPgError = null;
-      activeDb = await createPostgresAdapter(pgUrl);
-      return activeDb;
-    } catch (err) {
-      lastPgError = err instanceof Error ? err.message : 'PostgreSQL connection failed';
-      throw new Error(`DATABASE_CONNECTION_FAILED: ${lastPgError}`);
+    if (!activePgInitPromise) {
+      activePgInitPromise = (async () => {
+        try {
+          lastPgError = null;
+          const adapter = await createPostgresAdapter(pgUrl);
+          activeDb = adapter;
+          return adapter;
+        } catch (err) {
+          lastPgError = err instanceof Error ? err.message : 'PostgreSQL connection failed';
+          throw new Error(`DATABASE_CONNECTION_FAILED: ${lastPgError}`);
+        } finally {
+          activePgInitPromise = null;
+        }
+      })();
     }
+    return activePgInitPromise;
   }
 
   // Fail closed when strict production DB mode is explicitly requested
@@ -547,6 +570,7 @@ export async function getDb(): Promise<RelationalDb> {
 }
 
 export async function resetDbConnectionForTest(): Promise<void> {
+  activePgInitPromise = null;
   if (activePgPool) {
     await activePgPool.end().catch(() => undefined);
     activePgPool = null;

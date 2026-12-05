@@ -115,7 +115,7 @@ export function IncidentInboxView({
 }: IncidentInboxViewProps) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<QueueFilter>("ALL");
-  const [showAnalytics, setShowAnalytics] = useState(true);
+  const [showAnalytics, setShowAnalytics] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const queueRef = useRef<HTMLDivElement>(null);
 

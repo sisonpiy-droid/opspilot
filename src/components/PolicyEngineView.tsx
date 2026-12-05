@@ -47,21 +47,62 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
   // Server-persisted Org Policy Engine state (/api/policies)
   const [orgPolicy, setOrgPolicy] = useState<OrgPolicyDocument | null>(null);
   const [starterTemplates, setStarterTemplates] = useState<IndustryPolicyStarterTemplate[]>([]);
+  const [orgLoading, setOrgLoading] = useState(true);
   const [orgSaving, setOrgSaving] = useState(false);
   const [orgBanner, setOrgBanner] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
 
+  const policyRef = React.useRef(policy);
+  policyRef.current = policy;
+  const onUpdatePolicyRef = React.useRef(onUpdatePolicy);
+  onUpdatePolicyRef.current = onUpdatePolicy;
+
   const loadOrgPolicy = useCallback(async () => {
+    setOrgLoading(true);
     try {
       const res = await fetch("/api/policies", { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok) {
+        setOrgBanner({
+          tone: "err",
+          text: `Failed to load persisted org policy (HTTP ${res.status}).`,
+        });
+        return;
+      }
       const json = (await res.json()) as {
         policy?: OrgPolicyDocument;
         templates?: IndustryPolicyStarterTemplate[];
       };
-      if (json.policy) setOrgPolicy(json.policy);
+      if (json.policy) {
+        setOrgPolicy(json.policy);
+        if (json.policy.configuredByCustomer) {
+          const cur = policyRef.current;
+          const b = json.policy.refundApprovalBoundaries;
+          const needsSync =
+            cur.autoRefundLimitInr !== b.flagThresholdInr ||
+            cur.autoRefundLimitUsd !== b.flagThresholdUsd ||
+            cur.velocityLimit30d !== b.velocityLimit30d ||
+            cur.blastRadiusCap !== b.blastRadiusCap;
+          if (needsSync) {
+            onUpdatePolicyRef.current(
+              {
+                ...cur,
+                autoRefundLimitInr: b.flagThresholdInr,
+                autoRefundLimitUsd: b.flagThresholdUsd,
+                velocityLimit30d: b.velocityLimit30d,
+                blastRadiusCap: b.blastRadiusCap,
+              },
+              `Synced thresholds from persisted org policy v${json.policy.policyVersion}`
+            );
+          }
+        }
+      }
       if (json.templates) setStarterTemplates(json.templates);
     } catch {
-      // Non-blocking
+      setOrgBanner({
+        tone: "err",
+        text: "Could not reach /api/policies — check connectivity and retry.",
+      });
+    } finally {
+      setOrgLoading(false);
     }
   }, []);
 
@@ -81,6 +122,17 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
       const json = (await res.json()) as { policy?: OrgPolicyDocument; error?: string };
       if (!res.ok || !json.policy) throw new Error(json.error || `HTTP ${res.status}`);
       setOrgPolicy(json.policy);
+      const b = json.policy.refundApprovalBoundaries;
+      onUpdatePolicy(
+        {
+          ...policy,
+          autoRefundLimitInr: b.flagThresholdInr,
+          autoRefundLimitUsd: b.flagThresholdUsd,
+          velocityLimit30d: b.velocityLimit30d,
+          blastRadiusCap: b.blastRadiusCap,
+        },
+        `Persisted organisation policy v${json.policy.policyVersion} (${note})`
+      );
       setOrgBanner({
         tone: "ok",
         text: `Persisted organisation policy v${json.policy.policyVersion} in domain_records.`,
@@ -88,7 +140,7 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
     } catch (err) {
       setOrgBanner({
         tone: "err",
-        text: err instanceof Error ? err.message : "Policy save failed (Partner/Admin sign-in required).",
+        text: err instanceof Error ? err.message : "Policy save failed.",
       });
     } finally {
       setOrgSaving(false);
@@ -107,6 +159,17 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
       const json = (await res.json()) as { policy?: OrgPolicyDocument; error?: string };
       if (!res.ok || !json.policy) throw new Error(json.error || `HTTP ${res.status}`);
       setOrgPolicy(json.policy);
+      const b = json.policy.refundApprovalBoundaries;
+      onUpdatePolicy(
+        {
+          ...policy,
+          autoRefundLimitInr: b.flagThresholdInr,
+          autoRefundLimitUsd: b.flagThresholdUsd,
+          velocityLimit30d: b.velocityLimit30d,
+          blastRadiusCap: b.blastRadiusCap,
+        },
+        `Adopted starter template (${templateId}) as org policy v${json.policy.policyVersion}`
+      );
       setOrgBanner({
         tone: "ok",
         text: `Explicitly adopted starter template (${templateId}) as org policy v${json.policy.policyVersion}.`,
@@ -306,6 +369,23 @@ export function PolicyEngineView({ policy, onUpdatePolicy }: PolicyEngineViewPro
       </div>
 
       {/* Section 0: Server-Persisted Organisation Policy Engine (/api/policies · domain_records) */}
+      {orgLoading && !orgPolicy && (
+        <div className="rounded-[6px] border border-[#242934] bg-[#13161C] p-4 font-mono text-xs text-[#A1A8B3]">
+          Loading persisted organisation policy from database...
+        </div>
+      )}
+      {!orgLoading && !orgPolicy && (
+        <div className="flex items-center justify-between rounded-[6px] border border-[#EF4444]/30 bg-[#13161C] p-4 font-mono text-xs text-[#F87171]">
+          <span>{orgBanner?.text || "Unable to load persisted organisation policy."}</span>
+          <button
+            type="button"
+            onClick={() => void loadOrgPolicy()}
+            className="rounded-[4px] border border-[#323946] bg-[#1A1F28] px-2.5 py-1 text-[#F3F4F6] hover:border-[#60A5FA]"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {orgPolicy && (
         <section className="space-y-4 rounded-[6px] border border-[#242934] bg-[#13161C] p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#242934] pb-3.5">

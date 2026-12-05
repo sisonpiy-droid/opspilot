@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { decryptSecretJson, encryptSecretJson } from './crypto';
 import { getDb } from './db';
 import { safeFetchExternal } from './ssrf';
+import { ensureGuestOrgExists } from './store';
 import type { IntegrationConnection, RequestPrincipal } from './types';
 
 export interface ProviderCatalogSpec {
@@ -215,6 +216,7 @@ export async function configureAndTestIntegration(
   if (!spec) throw new Error(`Unknown integration provider: ${input.provider}`);
 
   const db = await getDb();
+  await ensureGuestOrgExists(db);
   const now = new Date().toISOString();
 
   if (input.disconnect) {

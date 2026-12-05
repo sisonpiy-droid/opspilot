@@ -4,10 +4,14 @@
 
 import crypto from 'node:crypto';
 import {
-  appendAuditLog,
   canPrincipalAccessRecord,
-  loadPlatformState,
-  mutatePlatformState,
+  insertSingleAuditLogRow,
+  insertSingleEdgeRow,
+  insertSingleMemoryRow,
+  listOrgEntities,
+  loadOrgMemoryGraph,
+  supersedeMemoryRow,
+  upsertSingleEntityRow,
 } from './store';
 import type {
   EntityEdge,
@@ -146,16 +150,16 @@ export async function searchOrgMemory(
   edges: EntityEdge[];
   layerCounts: Record<MemoryLayer, number>;
 }> {
-  const state = await loadPlatformState();
+  const graph = await loadOrgMemoryGraph(principal.orgId);
 
-  const accessibleMemories = state.memories.filter((m) =>
+  const accessibleMemories = graph.memories.filter((m) =>
     canPrincipalAccessRecord(principal, m)
   );
-  const accessibleEntities = state.entities.filter((e) =>
+  const accessibleEntities = graph.entities.filter((e) =>
     canPrincipalAccessRecord(principal, e)
   );
   const entityIdSet = new Set(accessibleEntities.map((e) => e.id));
-  const accessibleEdges = state.edges.filter(
+  const accessibleEdges = graph.edges.filter(
     (edge) =>
       edge.orgId === principal.orgId &&
       entityIdSet.has(edge.fromEntityId) &&
@@ -209,35 +213,25 @@ export async function writeOrgMemory(
     throw new Error('Memory title and content are required.');
   }
 
-  return mutatePlatformState((state) => {
-    const now = new Date().toISOString();
-    const record: MemoryRecord = {
-      id: `mem_${crypto.randomBytes(5).toString('hex')}`,
-      orgId: principal.orgId,
-      layer: input.layer,
-      entityId: input.entityId,
-      restrictedRoomId: input.restrictedRoomId,
-      title: input.title.trim(),
-      content: input.content.trim(),
-      tags: (input.tags ?? []).map((t) => t.trim()).filter(Boolean),
-      sourceRef: input.sourceRef.trim() || 'manual-entry',
-      immutableOriginal: true,
-      createdBy: principal.userId,
-      createdAt: now,
-    };
+  const now = new Date().toISOString();
+  const record: MemoryRecord = {
+    id: `mem_${crypto.randomBytes(5).toString('hex')}`,
+    orgId: principal.orgId,
+    layer: input.layer,
+    entityId: input.entityId,
+    restrictedRoomId: input.restrictedRoomId,
+    title: input.title.trim(),
+    content: input.content.trim(),
+    tags: (input.tags ?? []).map((t) => t.trim()).filter(Boolean),
+    sourceRef: input.sourceRef.trim() || 'manual-entry',
+    immutableOriginal: true,
+    createdBy: principal.userId,
+    createdAt: now,
+  };
 
-    // Never overwrite original records; link supersession pointer instead
-    if (input.supersedesMemoryId) {
-      const prior = state.memories.find(
-        (m) => m.id === input.supersedesMemoryId && m.orgId === principal.orgId
-      );
-      if (prior) {
-        prior.supersededBy = record.id;
-      }
-    }
-
-    state.memories.unshift(record);
-    appendAuditLog(state, {
+  await insertSingleMemoryRow(record);
+  const ops: Promise<unknown>[] = [
+    insertSingleAuditLogRow({
       orgId: principal.orgId,
       actorId: principal.userId,
       actorRole: principal.role,
@@ -245,9 +239,14 @@ export async function writeOrgMemory(
       resourceType: 'memory',
       resourceId: record.id,
       details: { layer: record.layer, entityId: record.entityId, title: record.title },
-    });
-    return record;
-  });
+    }),
+  ];
+  // Never overwrite original records; link supersession pointer instead
+  if (input.supersedesMemoryId) {
+    ops.push(supersedeMemoryRow(principal.orgId, input.supersedesMemoryId, record.id));
+  }
+  await Promise.all(ops);
+  return record;
 }
 
 /**
@@ -268,59 +267,59 @@ export async function upsertEntityNode(
   }
 ): Promise<{ entity: EntityNode; deduplicated: boolean }> {
   const canonicalKey = canonicalizeEntityKey(input.domainOrAlias || input.name);
+  const orgEntities = await listOrgEntities(principal.orgId);
+  const now = new Date().toISOString();
 
-  return mutatePlatformState((state) => {
-    const now = new Date().toISOString();
-    const existing = state.entities.find(
-      (e) =>
-        e.orgId === principal.orgId &&
-        (e.canonicalKey === canonicalKey ||
-          e.canonicalKey === canonicalizeEntityKey(input.name) ||
-          e.aliases.some((a) => canonicalizeEntityKey(a) === canonicalKey))
-    );
+  const existing = orgEntities.find(
+    (e) =>
+      e.orgId === principal.orgId &&
+      (e.canonicalKey === canonicalKey ||
+        e.canonicalKey === canonicalizeEntityKey(input.name) ||
+        e.aliases.some((a) => canonicalizeEntityKey(a) === canonicalKey))
+  );
 
-    if (existing) {
-      if (input.name && existing.name !== input.name && !existing.aliases.includes(input.name)) {
-        existing.aliases.push(input.name);
-      }
-      if (input.domainOrAlias && !existing.aliases.includes(input.domainOrAlias)) {
-        existing.aliases.push(input.domainOrAlias);
-      }
-      existing.attributes = { ...existing.attributes, ...(input.attributes ?? {}) };
-      existing.snapshots.push({
+  if (existing) {
+    if (input.name && existing.name !== input.name && !existing.aliases.includes(input.name)) {
+      existing.aliases.push(input.name);
+    }
+    if (input.domainOrAlias && !existing.aliases.includes(input.domainOrAlias)) {
+      existing.aliases.push(input.domainOrAlias);
+    }
+    existing.attributes = { ...existing.attributes, ...(input.attributes ?? {}) };
+    existing.snapshots.push({
+      timestamp: now,
+      sourceRef: input.sourceRef,
+      summary: input.snapshotSummary || `Updated ${existing.name} attributes from ${input.sourceRef}`,
+      attributes: input.attributes ?? {},
+    });
+    existing.updatedAt = now;
+    await upsertSingleEntityRow(existing);
+    return { entity: existing, deduplicated: true };
+  }
+
+  const node: EntityNode = {
+    id: `ent_${crypto.randomBytes(5).toString('hex')}`,
+    orgId: principal.orgId,
+    canonicalKey,
+    entityType: input.entityType,
+    name: input.name.trim(),
+    aliases: input.domainOrAlias ? [input.domainOrAlias] : [],
+    restrictedRoomId: input.restrictedRoomId,
+    attributes: input.attributes ?? {},
+    snapshots: [
+      {
         timestamp: now,
         sourceRef: input.sourceRef,
-        summary: input.snapshotSummary || `Updated ${existing.name} attributes from ${input.sourceRef}`,
+        summary: input.snapshotSummary || `Initial profile created for ${input.name.trim()}`,
         attributes: input.attributes ?? {},
-      });
-      existing.updatedAt = now;
-      return { entity: existing, deduplicated: true };
-    }
+      },
+    ],
+    createdAt: now,
+    updatedAt: now,
+  };
 
-    const node: EntityNode = {
-      id: `ent_${crypto.randomBytes(5).toString('hex')}`,
-      orgId: principal.orgId,
-      canonicalKey,
-      entityType: input.entityType,
-      name: input.name.trim(),
-      aliases: input.domainOrAlias ? [input.domainOrAlias] : [],
-      restrictedRoomId: input.restrictedRoomId,
-      attributes: input.attributes ?? {},
-      snapshots: [
-        {
-          timestamp: now,
-          sourceRef: input.sourceRef,
-          summary: input.snapshotSummary || `Initial profile created for ${input.name.trim()}`,
-          attributes: input.attributes ?? {},
-        },
-      ],
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    state.entities.unshift(node);
-    return { entity: node, deduplicated: false };
-  });
+  await upsertSingleEntityRow(node);
+  return { entity: node, deduplicated: false };
 }
 
 export async function linkEntityEdge(
@@ -334,21 +333,19 @@ export async function linkEntityEdge(
     evidenceIds?: string[];
   }
 ): Promise<EntityEdge> {
-  return mutatePlatformState((state) => {
-    const now = new Date().toISOString();
-    const edge: EntityEdge = {
-      id: `edg_${crypto.randomBytes(5).toString('hex')}`,
-      orgId: principal.orgId,
-      fromEntityId: input.fromEntityId,
-      toEntityId: input.toEntityId,
-      relation: input.relation,
-      epistemicType: input.epistemicType,
-      confidence: Math.max(0, Math.min(1, input.confidence)),
-      evidenceIds: input.evidenceIds ?? [],
-      validFrom: now,
-      createdAt: now,
-    };
-    state.edges.unshift(edge);
-    return edge;
-  });
+  const now = new Date().toISOString();
+  const edge: EntityEdge = {
+    id: `edg_${crypto.randomBytes(5).toString('hex')}`,
+    orgId: principal.orgId,
+    fromEntityId: input.fromEntityId,
+    toEntityId: input.toEntityId,
+    relation: input.relation,
+    epistemicType: input.epistemicType,
+    confidence: Math.max(0, Math.min(1, input.confidence)),
+    evidenceIds: input.evidenceIds ?? [],
+    validFrom: now,
+    createdAt: now,
+  };
+  await insertSingleEdgeRow(edge);
+  return edge;
 }

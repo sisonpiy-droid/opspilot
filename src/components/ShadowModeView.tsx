@@ -52,19 +52,33 @@ export function ShadowModeView({
       const list = json.reports ?? [];
       setReports(list);
       if (typeof json.liveTicketCount === 'number') setServerLiveCount(json.liveTicketCount);
-      if (list.length > 0 && !selectedReportId) {
-        setSelectedReportId(list[0].reportId);
+      if (list.length > 0) {
+        setSelectedReportId((prev) => prev ?? list[0].reportId);
       }
     } catch {
       // Non-blocking
     } finally {
       setLoading(false);
     }
-  }, [selectedReportId]);
+  }, []);
 
   useEffect(() => {
     void loadReports();
   }, [loadReports]);
+
+  useEffect(() => {
+    if (liveTicketCount > serverLiveCount) {
+      setServerLiveCount(liveTicketCount);
+    }
+  }, [liveTicketCount, serverLiveCount]);
+
+  const handleLoadReadOnlySample = () => {
+    setAdhocTitle('UPI 504 Double Debit + Phone PII (Hinglish Read-Only Check)');
+    setAdhocOrderId('ORD-SHD-404');
+    setAdhocMessage(
+      'Bhai mera UPI payment ₹6,400 do baar kat gaya order ORD-SHD-404 ke liye after 504 timeout. Mera phone 9811223344 hai, turant refund bhejo!'
+    );
+  };
 
   const handleRunShadowOnLiveTickets = async () => {
     setRunning(true);
@@ -283,18 +297,28 @@ export function ShadowModeView({
             placeholder="Paste a real complaint in English, Hindi, Hinglish, Marathi, Tamil, Telugu, or Bengali to inspect counterfactual guardrails & verbatim preservation..."
             className="w-full rounded-[4px] border border-[#242934] bg-[#090B0E] p-2.5 text-xs text-[#F3F4F6] placeholder-[#6E7685] focus:border-[#323946] focus:outline-none"
           />
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono text-[10px] text-[#6E7685]">
               Zero mutations · Exact original text preserved unaltered
             </span>
-            <button
-              type="submit"
-              disabled={running || !adhocMessage.trim()}
-              className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#2563EB] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] disabled:opacity-40"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Evaluate in Shadow Mode
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={running}
+                onClick={handleLoadReadOnlySample}
+                className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-2.5 py-1.5 font-mono text-[11px] text-[#A1A8B3] transition-colors hover:border-[#323946] hover:text-[#F3F4F6] disabled:opacity-40"
+              >
+                Load Sample
+              </button>
+              <button
+                type="submit"
+                disabled={running || !adhocMessage.trim()}
+                className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#2563EB] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] disabled:opacity-40"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Evaluate in Shadow Mode
+              </button>
+            </div>
           </div>
         </form>
       </div>

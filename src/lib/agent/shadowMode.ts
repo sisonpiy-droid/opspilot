@@ -6,9 +6,9 @@
 
 import crypto from 'node:crypto';
 import {
-  appendAuditLog,
+  insertSingleAuditLogRow,
+  insertSingleEvidenceRow,
   listDomainRecords,
-  mutatePlatformState,
   upsertDomainRecord,
 } from '../platform/store';
 import type { RequestPrincipal } from '../platform/types';
@@ -460,9 +460,9 @@ export async function runShadowModeEvaluation(
   if (options?.persistReport !== false) {
     const evId = `ev_shd_${crypto.randomBytes(4).toString('hex')}`;
     report.evidenceId = evId;
-    await upsertDomainRecord(principal, SHADOW_REPORT_RECORD_TYPE, reportId, report);
-    await mutatePlatformState((state) => {
-      state.evidence.unshift({
+    await Promise.all([
+      upsertDomainRecord(principal, SHADOW_REPORT_RECORD_TYPE, reportId, report),
+      insertSingleEvidenceRow({
         id: evId,
         orgId: principal.orgId,
         claim: `Shadow Mode Report ${reportId}: analysed ${report.summary.ticketsAnalysed} ticket(s), discovered ${report.summary.rootCauseClustersDiscovered} root-cause cluster(s), flagged ${report.summary.potentialPolicyViolations} policy risk(s), ${report.summary.potentialDuplicateRefundFlags} duplicate refund risk(s), ${report.summary.piiExposureRisksCaught} PII risk(s). External mutations executed: 0.`,
@@ -483,8 +483,8 @@ export async function runShadowModeEvaluation(
           .update(`${reportId}|${report.summary.ticketsAnalysed}|${generatedAt}`)
           .digest('hex')
           .slice(0, 16),
-      });
-      appendAuditLog(state, {
+      }),
+      insertSingleAuditLogRow({
         orgId: principal.orgId,
         actorId: principal.userId,
         actorRole: principal.role,
@@ -495,8 +495,8 @@ export async function runShadowModeEvaluation(
           ...report.summary,
           externalMutationsExecuted: 0,
         },
-      });
-    });
+      }),
+    ]);
   }
 
   return report;

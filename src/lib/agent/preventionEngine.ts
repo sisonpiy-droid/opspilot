@@ -5,12 +5,15 @@
 import crypto from "node:crypto";
 import { APP_PLATFORM_CONFIG } from "../platform/appConfig";
 import {
-  appendAuditLog,
+  findOrgEntityByCanonicalKey,
+  getKvDomainValues,
   hasRoleAtLeast,
-  loadPlatformState,
-  mutatePlatformState,
+  insertSingleAuditLogRow,
+  insertSingleEvidenceRow,
+  upsertKvDomainValues,
+  upsertSingleEntityRow,
 } from "../platform/store";
-import type { PlatformState, RequestPrincipal } from "../platform/types";
+import type { RequestPrincipal } from "../platform/types";
 import { BUILTIN_INJECTION_PATTERNS, redactPii } from "./guardrails.ts";
 import type { DeploymentMode, SeverityLevel } from "./types.ts";
 
@@ -661,17 +664,16 @@ function buildDefaultSeedClusters(orgId: string): RootCauseClusterRecord[] {
   ];
 }
 
-function ensureOrgPreventionDomainData(
-  state: PlatformState,
-  orgId: string
-): OrgPreventionDomainData {
-  if (!state.domainData[orgId]) {
-    state.domainData[orgId] = {};
-  }
-  const bag = state.domainData[orgId] as Record<string, unknown>;
+async function loadOrgPreventionDomainData(
+  orgId: string,
+  options?: { persistIfUninitialized?: boolean }
+): Promise<OrgPreventionDomainData> {
+  const bag = await getKvDomainValues(orgId);
+  const dirty: Record<string, unknown> = {};
 
   if (!isValidDeploymentMode(bag.deploymentMode)) {
     bag.deploymentMode = "human_approved";
+    dirty.deploymentMode = bag.deploymentMode;
   }
 
   if (!bag.sopsInitialized) {
@@ -681,6 +683,8 @@ function ensureOrgPreventionDomainData(
     bag.sopDocuments =
       existingSops.length > 0 ? existingSops : buildDefaultSopDocuments(orgId);
     bag.sopsInitialized = true;
+    dirty.sopDocuments = bag.sopDocuments;
+    dirty.sopsInitialized = true;
   }
 
   if (!bag.clustersInitialized) {
@@ -696,10 +700,17 @@ function ensureOrgPreventionDomainData(
           ? buildDefaultSeedClusters(orgId)
           : [];
     bag.clustersInitialized = true;
+    dirty.preventionClusters = bag.preventionClusters;
+    dirty.clustersInitialized = true;
   }
 
   if (typeof bag.totalTicketsObserved !== "number" || !Number.isFinite(bag.totalTicketsObserved)) {
     bag.totalTicketsObserved = orgId === APP_PLATFORM_CONFIG.defaultOrgId ? 134 : 0;
+    dirty.totalTicketsObserved = bag.totalTicketsObserved;
+  }
+
+  if (options?.persistIfUninitialized && Object.keys(dirty).length > 0) {
+    await upsertKvDomainValues(orgId, dirty);
   }
 
   return bag as unknown as OrgPreventionDomainData;
@@ -1507,9 +1518,8 @@ export function buildDualLanguageDraft(params: {
 export async function getOrgDeploymentMode(
   principal: RequestPrincipal
 ): Promise<DeploymentMode> {
-  const state = await loadPlatformState();
-  const bag = state.domainData[principal.orgId] as Record<string, unknown> | undefined;
-  if (bag && isValidDeploymentMode(bag.deploymentMode)) {
+  const bag = await getKvDomainValues(principal.orgId, ["deploymentMode"]);
+  if (isValidDeploymentMode(bag.deploymentMode)) {
     return bag.deploymentMode;
   }
   return "human_approved";
@@ -1531,30 +1541,26 @@ export async function setOrgDeploymentMode(
     );
   }
 
-  return mutatePlatformState((state) => {
-    const domain = ensureOrgPreventionDomainData(state, principal.orgId);
-    const previousMode = domain.deploymentMode;
-    domain.deploymentMode = mode;
-
-    appendAuditLog(state, {
-      orgId: principal.orgId,
-      actorId: principal.userId,
-      actorRole: principal.role,
-      action: "prevention.deployment_mode_changed",
-      resourceType: "organisation",
-      resourceId: principal.orgId,
-      details: {
-        previousMode,
-        deploymentMode: mode,
-        reason: reason?.trim() || "Updated via OpsPilot Prevention & Deployment Center",
-      },
-    });
-
-    return {
+  const previousMode = await getOrgDeploymentMode(principal);
+  await upsertKvDomainValues(principal.orgId, { deploymentMode: mode });
+  await insertSingleAuditLogRow({
+    orgId: principal.orgId,
+    actorId: principal.userId,
+    actorRole: principal.role,
+    action: "prevention.deployment_mode_changed",
+    resourceType: "organisation",
+    resourceId: principal.orgId,
+    details: {
+      previousMode,
       deploymentMode: mode,
-      spec: DEPLOYMENT_MODE_SPECS[mode],
-    };
+      reason: reason?.trim() || "Updated via OpsPilot Prevention & Deployment Center",
+    },
   });
+
+  return {
+    deploymentMode: mode,
+    spec: DEPLOYMENT_MODE_SPECS[mode],
+  };
 }
 
 export async function listPreventionState(
@@ -1580,48 +1586,45 @@ export async function listPreventionState(
   sopDocuments: OrgSopDocument[];
   sopSearchResults: SopCitationResult[];
 }> {
-  // Ensure initialized cleanly on disk if first read for org
-  const result = await mutatePlatformState((state) => {
-    const domain = ensureOrgPreventionDomainData(state, principal.orgId);
-    const allClusters = domain.preventionClusters.filter((c) => c.orgId === principal.orgId);
-    const filteredClusters = opts?.signature
-      ? allClusters.filter((c) => c.signature === opts.signature)
-      : allClusters;
-    const sopDocs = domain.sopDocuments.filter((d) => d.orgId === principal.orgId);
-    const sopSearchResults = opts?.sopQuery?.trim()
-      ? retrieveRelevantSopSections(opts.sopQuery, sopDocs, 6)
-      : [];
-
-    const summary = {
-      totalClusters: allClusters.length,
-      openOrMitigating: allClusters.filter(
-        (c) => c.status === "OPEN" || c.status === "MITIGATING"
-      ).length,
-      mitigatedUnverified: allClusters.filter((c) => c.status === "MITIGATED_UNVERIFIED").length,
-      verifiedResolved: allClusters.filter((c) => c.status === "VERIFIED_RESOLVED").length,
-      totalLinkedTickets: allClusters.reduce((s, c) => s + c.totalTicketCount, 0),
-      estimatedWeeklySavingsInr: allClusters.reduce(
-        (s, c) => s + c.recommendation.estimatedWeeklySavingsInr,
-        0
-      ),
-      sopDocumentCount: sopDocs.length,
-    };
-
-    return {
-      orgId: principal.orgId,
-      orgName: principal.orgName,
-      role: principal.role,
-      deploymentMode: domain.deploymentMode,
-      deploymentModeSpec: DEPLOYMENT_MODE_SPECS[domain.deploymentMode],
-      allDeploymentModes: VALID_DEPLOYMENT_MODES.map((m) => DEPLOYMENT_MODE_SPECS[m]),
-      clusters: structuredClone(filteredClusters),
-      summary,
-      sopDocuments: structuredClone(sopDocs),
-      sopSearchResults,
-    };
+  const domain = await loadOrgPreventionDomainData(principal.orgId, {
+    persistIfUninitialized: false,
   });
+  const allClusters = domain.preventionClusters.filter((c) => c.orgId === principal.orgId);
+  const filteredClusters = opts?.signature
+    ? allClusters.filter((c) => c.signature === opts.signature)
+    : allClusters;
+  const sopDocs = domain.sopDocuments.filter((d) => d.orgId === principal.orgId);
+  const sopSearchResults = opts?.sopQuery?.trim()
+    ? retrieveRelevantSopSections(opts.sopQuery, sopDocs, 6)
+    : [];
 
-  return result;
+  const summary = {
+    totalClusters: allClusters.length,
+    openOrMitigating: allClusters.filter(
+      (c) => c.status === "OPEN" || c.status === "MITIGATING"
+    ).length,
+    mitigatedUnverified: allClusters.filter((c) => c.status === "MITIGATED_UNVERIFIED").length,
+    verifiedResolved: allClusters.filter((c) => c.status === "VERIFIED_RESOLVED").length,
+    totalLinkedTickets: allClusters.reduce((s, c) => s + c.totalTicketCount, 0),
+    estimatedWeeklySavingsInr: allClusters.reduce(
+      (s, c) => s + c.recommendation.estimatedWeeklySavingsInr,
+      0
+    ),
+    sopDocumentCount: sopDocs.length,
+  };
+
+  return {
+    orgId: principal.orgId,
+    orgName: principal.orgName,
+    role: principal.role,
+    deploymentMode: domain.deploymentMode,
+    deploymentModeSpec: DEPLOYMENT_MODE_SPECS[domain.deploymentMode],
+    allDeploymentModes: VALID_DEPLOYMENT_MODES.map((m) => DEPLOYMENT_MODE_SPECS[m]),
+    clusters: structuredClone(filteredClusters),
+    summary,
+    sopDocuments: structuredClone(sopDocs),
+    sopSearchResults,
+  };
 }
 
 function buildTicketFingerprint(ticket: TicketClusterInput): string {
@@ -1650,208 +1653,211 @@ export async function clusterIncidentsForOrg(
     throw new Error("At least one ticket is required for incident clustering.");
   }
 
-  return mutatePlatformState((state) => {
-    const domain = ensureOrgPreventionDomainData(state, principal.orgId);
-    const now = new Date().toISOString();
-    let newlyLinkedCount = 0;
-    let deduplicatedCount = 0;
+  const domain = await loadOrgPreventionDomainData(principal.orgId);
+  const now = new Date().toISOString();
+  let newlyLinkedCount = 0;
+  let deduplicatedCount = 0;
 
-    const matches: Array<{
-      ticketId: string;
-      clusterId: string;
-      signature: RootCauseSignature;
-      deduplicated: boolean;
-      trapDefeated: string | null;
-      language: SupportedLanguage;
-      sopCitations: string[];
-    }> = [];
+  const matches: Array<{
+    ticketId: string;
+    clusterId: string;
+    signature: RootCauseSignature;
+    deduplicated: boolean;
+    trapDefeated: string | null;
+    language: SupportedLanguage;
+    sopCitations: string[];
+  }> = [];
 
-    for (const ticket of tickets) {
-      const ticketId = ticket.ticketId?.trim() || `TKT-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
-      const fingerprint = buildTicketFingerprint({ ...ticket, ticketId });
-      const cls = classifyRootCauseSignature(ticket);
-      const lang = detectComplaintLanguage(`${ticket.title} ${ticket.message}`);
-      const sopHits = retrieveRelevantSopSections(
-        `${cls.signature.replace(/_/g, " ")} ${ticket.title} ${ticket.message}`,
-        domain.sopDocuments,
-        2
-      );
-      const sopCitationTags = sopHits.map((h) => h.citationTag);
+  for (const ticket of tickets) {
+    const ticketId = ticket.ticketId?.trim() || `TKT-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+    const fingerprint = buildTicketFingerprint({ ...ticket, ticketId });
+    const cls = classifyRootCauseSignature(ticket);
+    const lang = detectComplaintLanguage(`${ticket.title} ${ticket.message}`);
+    const sopHits = retrieveRelevantSopSections(
+      `${cls.signature.replace(/_/g, " ")} ${ticket.title} ${ticket.message}`,
+      domain.sopDocuments,
+      2
+    );
+    const sopCitationTags = sopHits.map((h) => h.citationTag);
 
-      let cluster = domain.preventionClusters.find(
-        (c) => c.orgId === principal.orgId && c.signature === cls.signature
-      );
+    let cluster = domain.preventionClusters.find(
+      (c) => c.orgId === principal.orgId && c.signature === cls.signature
+    );
 
-      if (!cluster) {
-        const tpl = SIGNATURE_TEMPLATES[cls.signature];
-        cluster = {
-          id: `rc_${cls.signature}_${crypto.randomBytes(3).toString("hex")}`,
-          orgId: principal.orgId,
-          signature: cls.signature,
-          title: tpl.title,
-          summary: tpl.summary,
-          severity: tpl.severity,
-          linkedTicketIds: [],
-          seenFingerprints: [],
-          ticketSamples: [],
-          baselineTicketCount: 0,
-          totalTicketCount: 0,
-          recurrenceWindowHours: 168,
-          recurrenceRatePct: 0,
-          preMitigationRecurrencePct: 0,
-          postMitigationRecurrencePct: null,
-          status: "OPEN",
-          recommendation: {
-            id: `rec_${crypto.randomBytes(4).toString("hex")}`,
-            title: tpl.recTitle,
-            engineeringAction: tpl.engineeringAction,
-            supportDeflectionAction: tpl.supportDeflectionAction,
-            owner: null,
-            ownerRole: null,
-            status: "PROPOSED",
-            estimatedWeeklySavingsInr: tpl.estimatedWeeklySavingsInr,
-            sopCitations:
-              sopCitationTags.length > 0 ? sopCitationTags : tpl.defaultSopCodes,
-            recurrenceVerified: false,
-          },
-          evidenceRefs: [],
-          createdAt: now,
-          updatedAt: now,
-        };
-        domain.preventionClusters.unshift(cluster);
-      }
+    if (!cluster) {
+      const tpl = SIGNATURE_TEMPLATES[cls.signature];
+      cluster = {
+        id: `rc_${cls.signature}_${crypto.randomBytes(3).toString("hex")}`,
+        orgId: principal.orgId,
+        signature: cls.signature,
+        title: tpl.title,
+        summary: tpl.summary,
+        severity: tpl.severity,
+        linkedTicketIds: [],
+        seenFingerprints: [],
+        ticketSamples: [],
+        baselineTicketCount: 0,
+        totalTicketCount: 0,
+        recurrenceWindowHours: 168,
+        recurrenceRatePct: 0,
+        preMitigationRecurrencePct: 0,
+        postMitigationRecurrencePct: null,
+        status: "OPEN",
+        recommendation: {
+          id: `rec_${crypto.randomBytes(4).toString("hex")}`,
+          title: tpl.recTitle,
+          engineeringAction: tpl.engineeringAction,
+          supportDeflectionAction: tpl.supportDeflectionAction,
+          owner: null,
+          ownerRole: null,
+          status: "PROPOSED",
+          estimatedWeeklySavingsInr: tpl.estimatedWeeklySavingsInr,
+          sopCitations:
+            sopCitationTags.length > 0 ? sopCitationTags : tpl.defaultSopCodes,
+          recurrenceVerified: false,
+        },
+        evidenceRefs: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      domain.preventionClusters.unshift(cluster);
+    }
 
-      // Strict Idempotency Check: never double-link same ticketId or exact fingerprint
-      const isDuplicate =
-        cluster.linkedTicketIds.includes(ticketId) ||
-        cluster.seenFingerprints.includes(fingerprint);
+    // Strict Idempotency Check: never double-link same ticketId or exact fingerprint
+    const isDuplicate =
+      cluster.linkedTicketIds.includes(ticketId) ||
+      cluster.seenFingerprints.includes(fingerprint);
 
-      if (isDuplicate) {
-        deduplicatedCount += 1;
-        matches.push({
-          ticketId,
-          clusterId: cluster.id,
-          signature: cls.signature,
-          deduplicated: true,
-          trapDefeated: cls.trapDefeated,
-          language: lang.language,
-          sopCitations: sopCitationTags,
-        });
-        continue;
-      }
-
-      newlyLinkedCount += 1;
-      domain.totalTicketsObserved += 1;
-      cluster.linkedTicketIds.push(ticketId);
-      cluster.seenFingerprints.push(fingerprint);
-      cluster.ticketSamples.unshift({
-        ticketId,
-        fingerprint,
-        title: ticket.title.trim() || ticketId,
-        orderId: ticket.orderId?.trim() || undefined,
-        channel: ticket.channel,
-        amount: ticket.amount,
-        currency: ticket.currency,
-        language: lang.language,
-        evidenceSignals: cls.matchedSignals,
-        trapDefeated: cls.trapDefeated,
-        detectedAt: now,
-      });
-      if (cluster.ticketSamples.length > 30) {
-        cluster.ticketSamples = cluster.ticketSamples.slice(0, 30);
-      }
-
-      cluster.totalTicketCount = cluster.baselineTicketCount + cluster.linkedTicketIds.length;
-      const denom = Math.max(cluster.totalTicketCount, domain.totalTicketsObserved, 1);
-      cluster.recurrenceRatePct = Number(
-        Math.min(100, (cluster.totalTicketCount / denom) * 100).toFixed(1)
-      );
-      if (cluster.status === "OPEN" || cluster.status === "MITIGATING") {
-        cluster.preMitigationRecurrencePct = cluster.recurrenceRatePct;
-      }
-      if (sopCitationTags.length > 0) {
-        const merged = new Set([...cluster.recommendation.sopCitations, ...sopCitationTags]);
-        cluster.recommendation.sopCitations = Array.from(merged);
-      }
-      cluster.updatedAt = now;
-
-      // Sync entity snapshot into Platform Entity Graph for cross-surface memory
-      const existingEntity = state.entities.find(
-        (e) => e.orgId === principal.orgId && e.canonicalKey === cls.signature
-      );
-      if (existingEntity) {
-        existingEntity.attributes = {
-          ...existingEntity.attributes,
-          linkedTicketCount: cluster.totalTicketCount,
-          recurrenceRatePct: cluster.recurrenceRatePct,
-          status: cluster.status,
-        };
-        existingEntity.snapshots.push({
-          timestamp: now,
-          sourceRef: "prevention-cluster-engine",
-          summary: `Linked ${ticketId} -> ${cluster.totalTicketCount} total ticket(s), recurrence ${cluster.recurrenceRatePct}%.`,
-          attributes: { ticketId, recurrenceRatePct: cluster.recurrenceRatePct },
-        });
-        existingEntity.updatedAt = now;
-      } else {
-        state.entities.unshift({
-          id: `ent_${cluster.id}`,
-          orgId: principal.orgId,
-          canonicalKey: cls.signature,
-          entityType: "root_cause_cluster",
-          name: cluster.title,
-          aliases: [cls.signature],
-          attributes: {
-            linkedTicketCount: cluster.totalTicketCount,
-            recurrenceRatePct: cluster.recurrenceRatePct,
-            status: cluster.status,
-          },
-          snapshots: [
-            {
-              timestamp: now,
-              sourceRef: "prevention-cluster-engine",
-              summary: `Created systemic root-cause cluster from ${ticketId}.`,
-              attributes: { ticketId },
-            },
-          ],
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
-
+    if (isDuplicate) {
+      deduplicatedCount += 1;
       matches.push({
         ticketId,
         clusterId: cluster.id,
         signature: cls.signature,
-        deduplicated: false,
+        deduplicated: true,
         trapDefeated: cls.trapDefeated,
         language: lang.language,
         sopCitations: sopCitationTags,
       });
+      continue;
     }
 
-    appendAuditLog(state, {
-      orgId: principal.orgId,
-      actorId: principal.userId,
-      actorRole: principal.role,
-      action: "prevention.tickets_clustered",
-      resourceType: "root_cause_cluster",
-      details: {
-        submittedCount: tickets.length,
-        newlyLinkedCount,
-        deduplicatedCount,
-      },
+    newlyLinkedCount += 1;
+    domain.totalTicketsObserved += 1;
+    cluster.linkedTicketIds.push(ticketId);
+    cluster.seenFingerprints.push(fingerprint);
+    cluster.ticketSamples.unshift({
+      ticketId,
+      fingerprint,
+      title: ticket.title.trim() || ticketId,
+      orderId: ticket.orderId?.trim() || undefined,
+      channel: ticket.channel,
+      amount: ticket.amount,
+      currency: ticket.currency,
+      language: lang.language,
+      evidenceSignals: cls.matchedSignals,
+      trapDefeated: cls.trapDefeated,
+      detectedAt: now,
     });
+    if (cluster.ticketSamples.length > 30) {
+      cluster.ticketSamples = cluster.ticketSamples.slice(0, 30);
+    }
 
-    return {
-      clusters: structuredClone(
-        domain.preventionClusters.filter((c) => c.orgId === principal.orgId)
-      ),
+    cluster.totalTicketCount = cluster.baselineTicketCount + cluster.linkedTicketIds.length;
+    const denom = Math.max(cluster.totalTicketCount, domain.totalTicketsObserved, 1);
+    cluster.recurrenceRatePct = Number(
+      Math.min(100, (cluster.totalTicketCount / denom) * 100).toFixed(1)
+    );
+    if (cluster.status === "OPEN" || cluster.status === "MITIGATING") {
+      cluster.preMitigationRecurrencePct = cluster.recurrenceRatePct;
+    }
+    if (sopCitationTags.length > 0) {
+      const merged = new Set([...cluster.recommendation.sopCitations, ...sopCitationTags]);
+      cluster.recommendation.sopCitations = Array.from(merged);
+    }
+    cluster.updatedAt = now;
+
+    // Sync entity snapshot into Platform Entity Graph for cross-surface memory (targeted row upsert)
+    const existingEntity = await findOrgEntityByCanonicalKey(principal.orgId, cls.signature);
+    if (existingEntity) {
+      existingEntity.attributes = {
+        ...existingEntity.attributes,
+        linkedTicketCount: cluster.totalTicketCount,
+        recurrenceRatePct: cluster.recurrenceRatePct,
+        status: cluster.status,
+      };
+      existingEntity.snapshots.push({
+        timestamp: now,
+        sourceRef: "prevention-cluster-engine",
+        summary: `Linked ${ticketId} -> ${cluster.totalTicketCount} total ticket(s), recurrence ${cluster.recurrenceRatePct}%.`,
+        attributes: { ticketId, recurrenceRatePct: cluster.recurrenceRatePct },
+      });
+      existingEntity.updatedAt = now;
+      await upsertSingleEntityRow(existingEntity);
+    } else {
+      await upsertSingleEntityRow({
+        id: `ent_${cluster.id}`,
+        orgId: principal.orgId,
+        canonicalKey: cls.signature,
+        entityType: "root_cause_cluster",
+        name: cluster.title,
+        aliases: [cls.signature],
+        attributes: {
+          linkedTicketCount: cluster.totalTicketCount,
+          recurrenceRatePct: cluster.recurrenceRatePct,
+          status: cluster.status,
+        },
+        snapshots: [
+          {
+            timestamp: now,
+            sourceRef: "prevention-cluster-engine",
+            summary: `Created systemic root-cause cluster from ${ticketId}.`,
+            attributes: { ticketId },
+          },
+        ],
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    matches.push({
+      ticketId,
+      clusterId: cluster.id,
+      signature: cls.signature,
+      deduplicated: false,
+      trapDefeated: cls.trapDefeated,
+      language: lang.language,
+      sopCitations: sopCitationTags,
+    });
+  }
+
+  await upsertKvDomainValues(principal.orgId, {
+    preventionClusters: domain.preventionClusters,
+    clustersInitialized: true,
+    totalTicketsObserved: domain.totalTicketsObserved,
+  });
+
+  await insertSingleAuditLogRow({
+    orgId: principal.orgId,
+    actorId: principal.userId,
+    actorRole: principal.role,
+    action: "prevention.tickets_clustered",
+    resourceType: "root_cause_cluster",
+    details: {
+      submittedCount: tickets.length,
       newlyLinkedCount,
       deduplicatedCount,
-      matches,
-    };
+    },
   });
+
+  return {
+    clusters: structuredClone(
+      domain.preventionClusters.filter((c) => c.orgId === principal.orgId)
+    ),
+    newlyLinkedCount,
+    deduplicatedCount,
+    matches,
+  };
 }
 
 export async function assignClusterOwner(
@@ -1864,37 +1870,39 @@ export async function assignClusterOwner(
   const owner = input.owner.trim();
   if (!owner) throw new Error("Owner name is required.");
 
-  return mutatePlatformState((state) => {
-    const domain = ensureOrgPreventionDomainData(state, principal.orgId);
-    const cluster = domain.preventionClusters.find(
-      (c) => c.id === input.clusterId && c.orgId === principal.orgId
-    );
-    if (!cluster) throw new Error("Root-cause cluster not found in your organisation.");
+  const domain = await loadOrgPreventionDomainData(principal.orgId);
+  const cluster = domain.preventionClusters.find(
+    (c) => c.id === input.clusterId && c.orgId === principal.orgId
+  );
+  if (!cluster) throw new Error("Root-cause cluster not found in your organisation.");
 
-    const now = new Date().toISOString();
-    cluster.recommendation.owner = owner;
-    cluster.recommendation.ownerRole = input.ownerRole?.trim() || "Engineering Owner";
-    cluster.recommendation.assignedAt = now;
-    if (cluster.recommendation.status === "PROPOSED") {
-      cluster.recommendation.status = "ASSIGNED";
-    }
-    if (cluster.status === "OPEN") {
-      cluster.status = "MITIGATING";
-    }
-    cluster.updatedAt = now;
+  const now = new Date().toISOString();
+  cluster.recommendation.owner = owner;
+  cluster.recommendation.ownerRole = input.ownerRole?.trim() || "Engineering Owner";
+  cluster.recommendation.assignedAt = now;
+  if (cluster.recommendation.status === "PROPOSED") {
+    cluster.recommendation.status = "ASSIGNED";
+  }
+  if (cluster.status === "OPEN") {
+    cluster.status = "MITIGATING";
+  }
+  cluster.updatedAt = now;
 
-    appendAuditLog(state, {
-      orgId: principal.orgId,
-      actorId: principal.userId,
-      actorRole: principal.role,
-      action: "prevention.owner_assigned",
-      resourceType: "root_cause_cluster",
-      resourceId: cluster.id,
-      details: { owner, ownerRole: cluster.recommendation.ownerRole },
-    });
-
-    return structuredClone(cluster);
+  await upsertKvDomainValues(principal.orgId, {
+    preventionClusters: domain.preventionClusters,
+    clustersInitialized: true,
   });
+  await insertSingleAuditLogRow({
+    orgId: principal.orgId,
+    actorId: principal.userId,
+    actorRole: principal.role,
+    action: "prevention.owner_assigned",
+    resourceType: "root_cause_cluster",
+    resourceId: cluster.id,
+    details: { owner, ownerRole: cluster.recommendation.ownerRole },
+  });
+
+  return structuredClone(cluster);
 }
 
 export async function markClusterMitigated(
@@ -1905,39 +1913,41 @@ export async function markClusterMitigated(
     throw new Error("FORBIDDEN: Viewer role cannot mark mitigations.");
   }
 
-  return mutatePlatformState((state) => {
-    const domain = ensureOrgPreventionDomainData(state, principal.orgId);
-    const cluster = domain.preventionClusters.find(
-      (c) => c.id === input.clusterId && c.orgId === principal.orgId
-    );
-    if (!cluster) throw new Error("Root-cause cluster not found in your organisation.");
+  const domain = await loadOrgPreventionDomainData(principal.orgId);
+  const cluster = domain.preventionClusters.find(
+    (c) => c.id === input.clusterId && c.orgId === principal.orgId
+  );
+  if (!cluster) throw new Error("Root-cause cluster not found in your organisation.");
 
-    const now = new Date().toISOString();
-    // Honestly stays MITIGATED_UNVERIFIED until explicit post-fix recurrence verification passes!
-    cluster.status = "MITIGATED_UNVERIFIED";
-    cluster.recommendation.status = "MITIGATED";
-    cluster.recommendation.mitigatedAt = now;
-    cluster.recommendation.mitigationNote =
-      input.mitigationNote?.trim() ||
-      "Engineering mitigation deployed — awaiting post-fix recurrence verification window.";
-    cluster.recommendation.recurrenceVerified = false;
-    cluster.updatedAt = now;
+  const now = new Date().toISOString();
+  // Honestly stays MITIGATED_UNVERIFIED until explicit post-fix recurrence verification passes!
+  cluster.status = "MITIGATED_UNVERIFIED";
+  cluster.recommendation.status = "MITIGATED";
+  cluster.recommendation.mitigatedAt = now;
+  cluster.recommendation.mitigationNote =
+    input.mitigationNote?.trim() ||
+    "Engineering mitigation deployed — awaiting post-fix recurrence verification window.";
+  cluster.recommendation.recurrenceVerified = false;
+  cluster.updatedAt = now;
 
-    appendAuditLog(state, {
-      orgId: principal.orgId,
-      actorId: principal.userId,
-      actorRole: principal.role,
-      action: "prevention.mitigation_deployed",
-      resourceType: "root_cause_cluster",
-      resourceId: cluster.id,
-      details: {
-        status: cluster.status,
-        note: cluster.recommendation.mitigationNote,
-      },
-    });
-
-    return structuredClone(cluster);
+  await upsertKvDomainValues(principal.orgId, {
+    preventionClusters: domain.preventionClusters,
+    clustersInitialized: true,
   });
+  await insertSingleAuditLogRow({
+    orgId: principal.orgId,
+    actorId: principal.userId,
+    actorRole: principal.role,
+    action: "prevention.mitigation_deployed",
+    resourceType: "root_cause_cluster",
+    resourceId: cluster.id,
+    details: {
+      status: cluster.status,
+      note: cluster.recommendation.mitigationNote,
+    },
+  });
+
+  return structuredClone(cluster);
 }
 
 export async function verifyClusterRecurrence(
@@ -1963,46 +1973,52 @@ export async function verifyClusterRecurrence(
     throw new Error("postFixTicketCount must be a non-negative integer.");
   }
 
-  return mutatePlatformState((state) => {
-    const domain = ensureOrgPreventionDomainData(state, principal.orgId);
-    const cluster = domain.preventionClusters.find(
-      (c) => c.id === input.clusterId && c.orgId === principal.orgId
-    );
-    if (!cluster) throw new Error("Root-cause cluster not found in your organisation.");
+  const domain = await loadOrgPreventionDomainData(principal.orgId);
+  const cluster = domain.preventionClusters.find(
+    (c) => c.id === input.clusterId && c.orgId === principal.orgId
+  );
+  if (!cluster) throw new Error("Root-cause cluster not found in your organisation.");
 
-    const now = new Date().toISOString();
-    const denom = Math.max(cluster.totalTicketCount, domain.totalTicketsObserved, 1);
-    const postPct = Number(Math.min(100, (postFixCount / denom) * 100).toFixed(1));
-    const recurrenceDeltaPct = Number(
-      (cluster.preMitigationRecurrencePct - postPct).toFixed(1)
-    );
-    const verifiedResolved = postFixCount === 0;
+  const now = new Date().toISOString();
+  const denom = Math.max(cluster.totalTicketCount, domain.totalTicketsObserved, 1);
+  const postPct = Number(Math.min(100, (postFixCount / denom) * 100).toFixed(1));
+  const recurrenceDeltaPct = Number(
+    (cluster.preMitigationRecurrencePct - postPct).toFixed(1)
+  );
+  const verifiedResolved = postFixCount === 0;
 
-    cluster.postMitigationRecurrencePct = postPct;
-    cluster.recurrenceWindowHours = Math.max(
-      1,
-      Math.round(Number(input.observationWindowHours ?? 48))
-    );
-    cluster.recommendation.verifiedAt = now;
-    cluster.recommendation.recurrenceVerified = verifiedResolved;
-    cluster.recommendation.verificationNote =
-      input.verificationNote?.trim() ||
-      (verifiedResolved
-        ? `Verified 0 recurring tickets over ${cluster.recurrenceWindowHours}h post-fix observation window.`
-        : `Recurrence persists: ${postFixCount} new ticket(s) observed (${postPct}%) — keeping cluster unverified.`);
+  cluster.postMitigationRecurrencePct = postPct;
+  cluster.recurrenceWindowHours = Math.max(
+    1,
+    Math.round(Number(input.observationWindowHours ?? 48))
+  );
+  cluster.recommendation.verifiedAt = now;
+  cluster.recommendation.recurrenceVerified = verifiedResolved;
+  cluster.recommendation.verificationNote =
+    input.verificationNote?.trim() ||
+    (verifiedResolved
+      ? `Verified 0 recurring tickets over ${cluster.recurrenceWindowHours}h post-fix observation window.`
+      : `Recurrence persists: ${postFixCount} new ticket(s) observed (${postPct}%) — keeping cluster unverified.`);
 
-    if (verifiedResolved) {
-      cluster.status = "VERIFIED_RESOLVED";
-      cluster.recommendation.status = "VERIFIED";
-    } else {
-      cluster.status = "MITIGATED_UNVERIFIED";
-      cluster.recommendation.status = "MITIGATED";
-    }
-    cluster.updatedAt = now;
+  if (verifiedResolved) {
+    cluster.status = "VERIFIED_RESOLVED";
+    cluster.recommendation.status = "VERIFIED";
+  } else {
+    cluster.status = "MITIGATED_UNVERIFIED";
+    cluster.recommendation.status = "MITIGATED";
+  }
+  cluster.updatedAt = now;
 
-    // Record traceable evidence of verification outcome
-    const evId = `EV-PREV-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
-    state.evidence.unshift({
+  // Record traceable evidence of verification outcome (single-row insert)
+  const evId = `EV-PREV-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+  cluster.evidenceRefs.unshift(evId);
+
+  await Promise.all([
+    upsertKvDomainValues(principal.orgId, {
+      preventionClusters: domain.preventionClusters,
+      clustersInitialized: true,
+    }),
+    insertSingleEvidenceRow({
       id: evId,
       orgId: principal.orgId,
       entityId: `ent_${cluster.id}`,
@@ -2025,10 +2041,8 @@ export async function verifyClusterRecurrence(
         .update(`${cluster.id}|${postFixCount}|${now}`)
         .digest("hex")
         .slice(0, 16),
-    });
-    cluster.evidenceRefs.unshift(evId);
-
-    appendAuditLog(state, {
+    }),
+    insertSingleAuditLogRow({
       orgId: principal.orgId,
       actorId: principal.userId,
       actorRole: principal.role,
@@ -2041,10 +2055,10 @@ export async function verifyClusterRecurrence(
         verifiedResolved,
         evidenceId: evId,
       },
-    });
+    }),
+  ]);
 
-    return { cluster: structuredClone(cluster), verifiedResolved, recurrenceDeltaPct };
-  });
+  return { cluster: structuredClone(cluster), verifiedResolved, recurrenceDeltaPct };
 }
 
 // ============================================================================
@@ -2054,10 +2068,10 @@ export async function verifyClusterRecurrence(
 export async function listOrgSopDocuments(
   principal: RequestPrincipal
 ): Promise<OrgSopDocument[]> {
-  return mutatePlatformState((state) => {
-    const domain = ensureOrgPreventionDomainData(state, principal.orgId);
-    return structuredClone(domain.sopDocuments.filter((d) => d.orgId === principal.orgId));
+  const domain = await loadOrgPreventionDomainData(principal.orgId, {
+    persistIfUninitialized: false,
   });
+  return structuredClone(domain.sopDocuments.filter((d) => d.orgId === principal.orgId));
 }
 
 export async function upsertOrgSopDocument(
@@ -2098,43 +2112,47 @@ export async function upsertOrgSopDocument(
     throw new Error("Every SOP section must contain non-empty policy text.");
   }
 
-  return mutatePlatformState((state) => {
-    const domain = ensureOrgPreventionDomainData(state, principal.orgId);
-    const now = new Date().toISOString();
-    const existingIdx = domain.sopDocuments.findIndex(
-      (d) =>
-        d.orgId === principal.orgId &&
-        ((input.id && d.id === input.id) || d.code === code)
-    );
+  const domain = await loadOrgPreventionDomainData(principal.orgId);
+  const now = new Date().toISOString();
+  const existingIdx = domain.sopDocuments.findIndex(
+    (d) =>
+      d.orgId === principal.orgId &&
+      ((input.id && d.id === input.id) || d.code === code)
+  );
 
-    const existing = existingIdx >= 0 ? domain.sopDocuments[existingIdx] : null;
-    const doc: OrgSopDocument = {
-      id: existing?.id ?? input.id?.trim() ?? code,
-      orgId: principal.orgId,
-      code,
-      title,
-      category: input.category || "general",
-      version: existing ? existing.version + 1 : 1,
-      strictCapInr:
-        typeof input.strictCapInr === "number" && Number.isFinite(input.strictCapInr) && input.strictCapInr > 0
-          ? Math.round(input.strictCapInr)
-          : undefined,
-      strictCapUsd:
-        typeof input.strictCapUsd === "number" && Number.isFinite(input.strictCapUsd) && input.strictCapUsd > 0
-          ? Math.round(input.strictCapUsd)
-          : undefined,
-      sections: normalizedSections,
-      updatedBy: principal.email,
-      updatedAt: now,
-    };
+  const existing = existingIdx >= 0 ? domain.sopDocuments[existingIdx] : null;
+  const doc: OrgSopDocument = {
+    id: existing?.id ?? input.id?.trim() ?? code,
+    orgId: principal.orgId,
+    code,
+    title,
+    category: input.category || "general",
+    version: existing ? existing.version + 1 : 1,
+    strictCapInr:
+      typeof input.strictCapInr === "number" && Number.isFinite(input.strictCapInr) && input.strictCapInr > 0
+        ? Math.round(input.strictCapInr)
+        : undefined,
+    strictCapUsd:
+      typeof input.strictCapUsd === "number" && Number.isFinite(input.strictCapUsd) && input.strictCapUsd > 0
+        ? Math.round(input.strictCapUsd)
+        : undefined,
+    sections: normalizedSections,
+    updatedBy: principal.email,
+    updatedAt: now,
+  };
 
-    if (existingIdx >= 0) {
-      domain.sopDocuments[existingIdx] = doc;
-    } else {
-      domain.sopDocuments.unshift(doc);
-    }
+  if (existingIdx >= 0) {
+    domain.sopDocuments[existingIdx] = doc;
+  } else {
+    domain.sopDocuments.unshift(doc);
+  }
 
-    appendAuditLog(state, {
+  await Promise.all([
+    upsertKvDomainValues(principal.orgId, {
+      sopDocuments: domain.sopDocuments,
+      sopsInitialized: true,
+    }),
+    insertSingleAuditLogRow({
       orgId: principal.orgId,
       actorId: principal.userId,
       actorRole: principal.role,
@@ -2142,10 +2160,10 @@ export async function upsertOrgSopDocument(
       resourceType: "sop_document",
       resourceId: doc.id,
       details: { code: doc.code, version: doc.version, sectionsCount: doc.sections.length },
-    });
+    }),
+  ]);
 
-    return structuredClone(doc);
-  });
+  return structuredClone(doc);
 }
 
 export async function deleteOrgSopDocument(
@@ -2155,17 +2173,21 @@ export async function deleteOrgSopDocument(
   if (principal.authenticated && !hasRoleAtLeast(principal.role, "partner")) {
     throw new Error("FORBIDDEN: Only Partner or Admin roles may delete organisation SOPs.");
   }
-  return mutatePlatformState((state) => {
-    const domain = ensureOrgPreventionDomainData(state, principal.orgId);
-    const before = domain.sopDocuments.length;
-    domain.sopDocuments = domain.sopDocuments.filter(
-      (d) => !(d.orgId === principal.orgId && (d.id === docId || d.code === docId))
-    );
-    const deleted = domain.sopDocuments.length < before;
-    if (!deleted) {
-      throw new Error(`SOP document "${docId}" not found in your organisation.`);
-    }
-    appendAuditLog(state, {
+  const domain = await loadOrgPreventionDomainData(principal.orgId);
+  const before = domain.sopDocuments.length;
+  domain.sopDocuments = domain.sopDocuments.filter(
+    (d) => !(d.orgId === principal.orgId && (d.id === docId || d.code === docId))
+  );
+  const deleted = domain.sopDocuments.length < before;
+  if (!deleted) {
+    throw new Error(`SOP document "${docId}" not found in your organisation.`);
+  }
+  await Promise.all([
+    upsertKvDomainValues(principal.orgId, {
+      sopDocuments: domain.sopDocuments,
+      sopsInitialized: true,
+    }),
+    insertSingleAuditLogRow({
       orgId: principal.orgId,
       actorId: principal.userId,
       actorRole: principal.role,
@@ -2173,7 +2195,7 @@ export async function deleteOrgSopDocument(
       resourceType: "sop_document",
       resourceId: docId,
       details: { docId },
-    });
-    return { deleted: true, docId };
-  });
+    }),
+  ]);
+  return { deleted: true, docId };
 }
