@@ -18,13 +18,13 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Trash2,
   TrendingDown,
   UserCheck,
   Wrench,
 } from "lucide-react";
 import { openEvidenceInspector } from "@/components/platform/AscensionPlatformDock";
+import { GuardrailInterceptParetoChart } from "./OpsPilotVisualsV5";
 import type {
   DeploymentModeSpec,
   DualLanguageDraftResult,
@@ -1056,6 +1056,9 @@ export function PreventionCenterView({
           </div>
         </div>
       )}
+
+      {/* Interactive Guardrail Intercept & Root-Cause Pareto Visualization */}
+      <GuardrailInterceptParetoChart tickets={tickets} clusters={data?.clusters ?? []} />
 
       {/* =====================================================================
           SECTION A: 4-MODE SAFE DEPLOYMENT SWITCHER (SERVER-PERSISTED)

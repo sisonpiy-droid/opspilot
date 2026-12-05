@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Eye,
   FileSearch,
+  FileUp,
   GitMerge,
   Globe2,
   Loader2,
@@ -12,9 +13,10 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
+import { parseTicketImport } from '@/lib/agent/importer.ts';
 import type { ShadowModeReport } from '@/lib/agent/shadowMode';
+import { ShadowAutonomyCalibrationBar } from './OpsPilotVisualsV5';
 
 interface ShadowModeViewProps {
   liveTicketCount: number;
@@ -40,6 +42,7 @@ export function ShadowModeView({
   const [adhocTitle, setAdhocTitle] = useState('');
   const [adhocMessage, setAdhocMessage] = useState('');
   const [adhocOrderId, setAdhocOrderId] = useState('');
+  const csvFileInputRef = useRef<HTMLInputElement>(null);
 
   const loadReports = useCallback(async () => {
     try {
@@ -110,6 +113,48 @@ export function ShadowModeView({
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Shadow Mode evaluation failed.');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleCsvFileShadowUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setRunning(true);
+    setError(null);
+    setInfoBanner(null);
+    try {
+      const text = await file.text();
+      const parsed = parseTicketImport(text);
+      if (!parsed.tickets.length) {
+        throw new Error('No valid ticket rows found in uploaded CSV/JSON file.');
+      }
+      const res = await fetch('/api/shadow-mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tickets: parsed.tickets.map((t) => ({
+            title: t.title,
+            message: t.message,
+            orderId: t.orderId,
+            customerEmail: t.customerEmail,
+            channel: t.channel,
+          })),
+          persistReport: true,
+          runControlPlaneLoop: runControlPlane,
+        }),
+      });
+      const json = (await res.json()) as { report?: ShadowModeReport; error?: string };
+      if (!res.ok || !json.report) throw new Error(json.error || `HTTP ${res.status}`);
+      setReports((prev) => [json.report!, ...prev]);
+      setSelectedReportId(json.report.reportId);
+      setInfoBanner(
+        `Uploaded ${parsed.tickets.length} ticket(s) from ${file.name} -> Shadow Report ${json.report.reportId} generated (0 external mutations).`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Bulk CSV Shadow Mode upload failed.');
     } finally {
       setRunning(false);
     }
@@ -223,6 +268,13 @@ export function ShadowModeView({
           </div>
 
           <div className="mt-4 flex flex-wrap gap-2">
+            <input
+              ref={csvFileInputRef}
+              type="file"
+              accept=".csv,.json,text/csv,application/json"
+              onChange={(e) => void handleCsvFileShadowUpload(e)}
+              className="hidden"
+            />
             <button
               type="button"
               disabled={running || serverLiveCount === 0}
@@ -236,14 +288,23 @@ export function ShadowModeView({
               )}
               Run Shadow Mode ({serverLiveCount})
             </button>
+            <button
+              type="button"
+              disabled={running}
+              onClick={() => csvFileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#323946] bg-[#1A1F28] px-3 py-1.5 text-xs font-medium text-[#F3F4F6] transition-colors hover:border-[#60A5FA] disabled:opacity-40"
+            >
+              <FileUp className="h-3.5 w-3.5 text-[#60A5FA]" />
+              Bulk CSV Shadow Upload
+            </button>
             {serverLiveCount === 0 && (
               <>
                 <button
                   type="button"
                   onClick={onNavigateImport}
-                  className="rounded-[4px] border border-[#323946] bg-[#1A1F28] px-3 py-1.5 text-xs font-medium text-[#F3F4F6] hover:border-[#60A5FA]"
+                  className="rounded-[4px] border border-[#242934] bg-[#090B0E] px-3 py-1.5 text-xs font-medium text-[#A1A8B3] hover:border-[#323946] hover:text-[#F3F4F6]"
                 >
-                  Upload CSV / JSON
+                  Open Importer
                 </button>
                 <button
                   type="button"
@@ -315,7 +376,7 @@ export function ShadowModeView({
                 disabled={running || !adhocMessage.trim()}
                 className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#2563EB] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#1D4ED8] disabled:opacity-40"
               >
-                <Sparkles className="h-3.5 w-3.5" />
+                <ShieldCheck className="h-3.5 w-3.5" />
                 Evaluate in Shadow Mode
               </button>
             </div>
@@ -390,6 +451,9 @@ export function ShadowModeView({
               </div>
             ))}
           </div>
+
+          {/* Interactive Shadow-Mode Safe-Autonomy Calibration Bar */}
+          <ShadowAutonomyCalibrationBar report={activeReport} />
 
           {/* Root-Cause Clusters Discovered */}
           {activeReport.clusters.length > 0 && (

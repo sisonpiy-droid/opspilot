@@ -9,7 +9,7 @@ import {
   KeyRound,
   Loader2,
   RotateCcw,
-  Sparkles,
+  ShieldCheck,
   Upload,
   XCircle,
 } from "lucide-react";
@@ -486,7 +486,7 @@ export function SettingsView({
                   {p.id === "local" ? (
                     <Cpu className="h-4 w-4 text-[#60A5FA]" />
                   ) : (
-                    <Sparkles
+                    <ShieldCheck
                       className={`h-4 w-4 ${isSelected ? "text-[#60A5FA]" : "text-[#A1A8B3]"}`}
                     />
                   )}

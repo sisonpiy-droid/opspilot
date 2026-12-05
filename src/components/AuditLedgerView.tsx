@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Download, FileJson, Search, ShieldCheck } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, FileJson, FileText, Search, ShieldCheck } from "lucide-react";
 import { auditEntriesToCsv, downloadTextFile } from "@/lib/client/storage.ts";
 import type { AuditEventType, AuditLogEntry } from "@/lib/agent/types.ts";
 
@@ -87,6 +87,67 @@ export function AuditLedgerView({ entries }: AuditLedgerViewProps) {
     );
   };
 
+  const handleExportMarkdownReport = () => {
+    const exportedAt = new Date().toISOString();
+    const guardrailCount = filtered.filter((e) => e.eventType === "GUARDRAIL_INTERVENTION").length;
+    const hitlApproveCount = filtered.filter((e) => e.eventType === "HITL_APPROVE").length;
+    const hitlModifyCount = filtered.filter((e) => e.eventType === "HITL_MODIFY").length;
+    const hitlRejectCount = filtered.filter((e) => e.eventType === "HITL_REJECT").length;
+    const piiRedactedEvents = filtered.filter(
+      (e) => e.status === "REDACTED" || /pii|redacted/i.test(e.summary)
+    ).length;
+    const triageRuns = filtered.filter((e) => e.eventType === "TRIAGE_RUN").length;
+
+    const lines: string[] = [
+      "# OpsPilot Compliance Audit Report",
+      "",
+      `- **Exported At (UTC):** ${exportedAt}`,
+      `- **Persisted Events Included:** ${filtered.length} (Filter: \`${filterType}\`)`,
+      `- **Direct Payment / Refund Execution:** \`executionPermitted: false\` (PERMANENT INVARIANT)`,
+      `- **Deterministic Guardrails Active:** L1 Prompt-Injection, L2 Idempotency, L3 Monetary/Blast HITL, L4 PII Redaction, L5 Fraud Velocity`,
+      "",
+      "## Executive Summary (Persisted Workspace Telemetry)",
+      "",
+      "| Metric | Count |",
+      "| --- | ---: |",
+      `| Triage Runs Recorded | ${triageRuns} |`,
+      `| Guardrail Interventions | ${guardrailCount} |`,
+      `| PII Redaction Events | ${piiRedactedEvents} |`,
+      `| HITL Approvals | ${hitlApproveCount} |`,
+      `| HITL Modifications | ${hitlModifyCount} |`,
+      `| HITL Rejections | ${hitlRejectCount} |`,
+      "",
+      "## Chronological Audit Ledger",
+      "",
+    ];
+
+    if (filtered.length === 0) {
+      lines.push("_No persisted audit events match the current filter._");
+    } else {
+      lines.push("| Timestamp (UTC) | Event | Status | Actor | Trace / Ref | Summary |");
+      lines.push("| --- | --- | --- | --- | --- | --- |");
+      for (const e of filtered) {
+        const ref = e.traceId ?? e.sessionId ?? e.ticketId ?? "—";
+        const safeSummary = e.summary.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+        lines.push(
+          `| ${e.timestamp.replace("T", " ").slice(0, 19)}Z | \`${e.eventType}\` | ${e.status} | ${e.actor} | \`${ref}\` | ${safeSummary} |`
+        );
+      }
+    }
+
+    lines.push(
+      "",
+      "---",
+      "_Attestation: Generated directly from OpsPilot append-only audit state. Zero fabricated entries; `executionPermitted: false`._"
+    );
+
+    downloadTextFile(
+      `opspilot-compliance-audit-report-${exportedAt.slice(0, 10)}.md`,
+      lines.join("\n"),
+      "text/markdown;charset=utf-8"
+    );
+  };
+
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
       {/* Header */}
@@ -106,7 +167,15 @@ export function AuditLedgerView({ entries }: AuditLedgerViewProps) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportMarkdownReport}
+            className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#323946] bg-[#1A1F28] px-3 py-1.5 text-xs font-medium text-[#F3F4F6] transition-colors hover:border-[#60A5FA]"
+          >
+            <FileText className="h-3.5 w-3.5 text-[#60A5FA]" />
+            Export Audit Report (MD)
+          </button>
           <button
             type="button"
             onClick={handleExportJson}

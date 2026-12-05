@@ -5,6 +5,8 @@ import { OPS_V3_HANDLER_KEYS } from "@/lib/agent/v3Handlers";
 import { isAuthSecretConfigured, resolvePrincipal } from "@/lib/platform/auth";
 import { listRegisteredStepHandlers } from "@/lib/platform/controlPlane";
 import { SCHEMA_VERSION } from "@/lib/platform/db";
+import { getGeminiDirectKeys, isGeminiDirectConfigured } from "@/lib/platform/geminiDirect";
+import { isOpenRouterConfigured } from "@/lib/platform/openrouter";
 import { getDbStatusSummary, getStorageMode } from "@/lib/platform/store";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +16,13 @@ export async function GET(req: NextRequest) {
   const principal = await resolvePrincipal(req);
   const deploymentMode = await getOrgDeploymentMode(principal);
   const databaseStatus = getDbStatusSummary();
+  const geminiDirectConfigured = isGeminiDirectConfigured();
+  const openRouterConfigured = isOpenRouterConfigured();
+  const aiProviderActive = geminiDirectConfigured
+    ? "google-ai-studio-direct"
+    : openRouterConfigured
+      ? "openrouter-google"
+      : "deterministic-local";
 
   return NextResponse.json(
     {
@@ -22,6 +31,10 @@ export async function GET(req: NextRequest) {
       version: "3.0.0",
       defaultMode,
       serverLlmConfigured: defaultMode !== "LOCAL_POLICY_ENGINE",
+      geminiDirectConfigured,
+      geminiKeyPoolSize: getGeminiDirectKeys().length,
+      openRouterConfigured,
+      aiProviderActive,
       llmRoutingPolicy: "google-only-openrouter",
       storageMode: getStorageMode(),
       schemaVersion: SCHEMA_VERSION,
@@ -30,6 +43,7 @@ export async function GET(req: NextRequest) {
       deploymentMode,
       activeOrgId: principal.orgId,
       providers: ["local", "gemini"],
+      executionPermitted: false,
       paymentExecutionPermitted: false,
       shadowModeAvailable: true,
       registeredV3Handlers: [...OPS_V3_HANDLER_KEYS],

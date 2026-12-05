@@ -23,7 +23,6 @@ import {
   Search,
   Send,
   ShieldCheck,
-  Sparkles,
   TrendingUp,
   UserPlus,
   Users,
@@ -612,7 +611,7 @@ export function AscensionPlatformDock({
           className={`fixed bottom-3 right-3 z-40 inline-flex items-center gap-2 rounded-[7px] border px-2.5 py-1.5 text-[11.5px] font-medium backdrop-blur-md transition-colors hover:border-[#323946] hover:text-[#F3F4F6] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.65)] ${theme.panelBg} ${theme.mutedText} ${theme.borderColor}`}
           title="Open OpsPilot AI Workspace & Control Dock"
         >
-          <Sparkles className="h-3.5 w-3.5 text-[#60A5FA]" />
+          <ShieldCheck className="h-3.5 w-3.5 text-[#60A5FA]" />
           <span>Assistant</span>
           {pendingApprovals > 0 && (
             <span className="rounded-[3px] bg-[#F59E0B] px-1.5 font-mono text-[9px] font-semibold text-[#0C0E12]">

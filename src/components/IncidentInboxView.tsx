@@ -6,6 +6,7 @@ import {
   Building2,
   ChevronDown,
   ChevronUp,
+  FileUp,
   Loader2,
   Play,
   Plus,
@@ -258,15 +259,26 @@ export function IncidentInboxView({
                   {businessProfile.defaultCurrency}
                 </span>
               </button>
-              <button
-                type="button"
-                onClick={onOpenImport}
-                title="Test your own ticket or import CSV / JSON"
-                className="inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-[#2563EB] px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[#1D4ED8]"
-              >
-                <Plus className="h-3 w-3" />
-                New Ticket
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onOpenImport}
+                  title="Bulk upload CSV / JSON support tickets"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-[#323946] bg-[#1A1F28] px-2 py-1 text-[11px] font-medium text-[#F3F4F6] transition-colors hover:border-[#60A5FA]"
+                >
+                  <FileUp className="h-3 w-3 text-[#60A5FA]" />
+                  CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenImport}
+                  title="Test your own ticket or import CSV / JSON"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-[#2563EB] px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[#1D4ED8]"
+                >
+                  <Plus className="h-3 w-3" />
+                  New Ticket
+                </button>
+              </div>
             </div>
 
             <div className="relative">

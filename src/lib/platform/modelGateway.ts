@@ -7,6 +7,12 @@
 
 import crypto from 'node:crypto';
 import {
+  GEMINI_DIRECT_MODELS,
+  callGeminiDirect,
+  isGeminiDirectConfigured,
+  normalizeGeminiDirectModel,
+} from './geminiDirect';
+import {
   VERIFIED_GOOGLE_MODELS,
   callGoogleViaOpenRouter,
   getOpenRouterApiKey,
@@ -54,6 +60,12 @@ export function selectModelForTask(
     return taskKind === 'fast_extract' ? 'local-fast-classifier-v2' : 'local-structured-reasoner-v2';
   }
   const tier = taskKind === 'fast_extract' ? 'fast' : 'reasoning';
+  if (provider === 'gemini') {
+    return normalizeGeminiDirectModel(
+      override || (tier === 'fast' ? GEMINI_DIRECT_MODELS.fastLite : GEMINI_DIRECT_MODELS.reasoning),
+      tier
+    );
+  }
   return normalizeGoogleModelId(
     override || (tier === 'fast' ? VERIFIED_GOOGLE_MODELS.fastLite : VERIFIED_GOOGLE_MODELS.reasoning),
     tier
@@ -70,11 +82,15 @@ export async function invokeModelGateway<T>(
   req: GatewayRequest<T>
 ): Promise<GatewayResult<T>> {
   const start = Date.now();
-  const effectiveKey = getOpenRouterApiKey(req.apiKey);
+  const explicitKey = req.apiKey?.trim();
+  const explicitIsOpenRouter = Boolean(explicitKey && explicitKey.startsWith('sk-or-'));
+  const hasGeminiDirect = isGeminiDirectConfigured(explicitIsOpenRouter ? undefined : explicitKey);
+  const effectiveOpenRouterKey = getOpenRouterApiKey(explicitIsOpenRouter ? explicitKey : undefined);
+
   const provider: GatewayProvider =
     req.taskKind === 'deterministic_math'
       ? 'local'
-      : req.provider ?? (effectiveKey ? 'openrouter' : 'local');
+      : req.provider ?? (hasGeminiDirect ? 'gemini' : effectiveOpenRouterKey ? 'openrouter' : 'local');
   const modelUsed = selectModelForTask(provider, req.taskKind, req.modelOverride);
   const routeKey = `${req.taskKind}:${provider}`;
 
@@ -99,7 +115,11 @@ export async function invokeModelGateway<T>(
   }
 
   // Numerical/financial metrics ALWAYS execute deterministically in validated code
-  if (req.taskKind === 'deterministic_math' || provider === 'local' || !effectiveKey) {
+  if (
+    req.taskKind === 'deterministic_math' ||
+    provider === 'local' ||
+    (!hasGeminiDirect && !effectiveOpenRouterKey)
+  ) {
     const data = req.deterministicCompute();
     if (!req.validateOutput(data)) {
       throw new Error(`ModelGateway schema validation failed for ${routeKey}`);
@@ -120,42 +140,92 @@ export async function invokeModelGateway<T>(
     };
   }
 
-  // Live Google-only OpenRouter execution (pinned strictly to google-vertex / google-ai-studio)
-  const call = await callGoogleViaOpenRouter({
-    apiKey: effectiveKey,
-    model: modelUsed,
-    tier: req.taskKind === 'fast_extract' ? 'fast' : 'reasoning',
-    systemPrompt: req.systemPrompt || 'Return strict JSON matching the requested schema.',
-    userPrompt: req.userPrompt || '',
-    jsonMode: true,
-    timeoutMs: 14_000,
-  });
+  let lastError = 'schema mismatch';
 
-  if (call.ok && call.text) {
-    try {
-      const parsed = JSON.parse(stripJsonFence(call.text));
-      if (req.validateOutput(parsed)) {
-        const latencyMs = Math.max(1, Date.now() - start);
-        if (req.ttlMs && req.ttlMs > 0) {
-          responseCache.set(cacheKey, {
-            expiresAt: Date.now() + req.ttlMs,
-            value: parsed,
-            modelUsed: call.modelUsed,
-          });
+  // PRIMARY: Direct Google AI Studio with multi-key failover
+  if (hasGeminiDirect && provider !== 'openrouter') {
+    const directCall = await callGeminiDirect({
+      apiKey: explicitIsOpenRouter ? undefined : explicitKey,
+      model: selectModelForTask('gemini', req.taskKind, req.modelOverride),
+      tier: req.taskKind === 'fast_extract' ? 'fast' : 'reasoning',
+      systemPrompt: req.systemPrompt || 'Return strict JSON matching the requested schema.',
+      userPrompt: req.userPrompt || '',
+      jsonMode: true,
+      timeoutMs: 14_000,
+    });
+
+    if (directCall.ok && directCall.text) {
+      try {
+        const parsed = JSON.parse(stripJsonFence(directCall.text));
+        if (req.validateOutput(parsed)) {
+          const latencyMs = Math.max(1, Date.now() - start);
+          if (req.ttlMs && req.ttlMs > 0) {
+            responseCache.set(cacheKey, {
+              expiresAt: Date.now() + req.ttlMs,
+              value: parsed,
+              modelUsed: directCall.modelUsed,
+            });
+          }
+          void recordGatewayMetrics(routeKey, latencyMs, false, false, false);
+          return {
+            data: parsed,
+            routeUsed: `${routeKey}:google-ai-studio-direct`,
+            modelUsed: directCall.modelUsed,
+            promptVersion: req.promptVersion,
+            cacheHit: false,
+            fallbackTriggered: false,
+            latencyMs,
+          };
         }
-        void recordGatewayMetrics(routeKey, latencyMs, false, false, false);
-        return {
-          data: parsed,
-          routeUsed: `${routeKey}:${call.providerServed || 'google'}`,
-          modelUsed: call.modelUsed,
-          promptVersion: req.promptVersion,
-          cacheHit: false,
-          fallbackTriggered: false,
-          latencyMs,
-        };
+      } catch {
+        // Fall through to secondary or deterministic fallback
       }
-    } catch {
-      // Fall through to transparent deterministic fallback
+    } else if (directCall.error) {
+      lastError = directCall.error;
+    }
+  }
+
+  // SECONDARY: Live Google-only OpenRouter execution (pinned strictly to google-vertex / google-ai-studio)
+  if (effectiveOpenRouterKey) {
+    const orModel = selectModelForTask('openrouter', req.taskKind, req.modelOverride);
+    const call = await callGoogleViaOpenRouter({
+      apiKey: effectiveOpenRouterKey,
+      model: orModel,
+      tier: req.taskKind === 'fast_extract' ? 'fast' : 'reasoning',
+      systemPrompt: req.systemPrompt || 'Return strict JSON matching the requested schema.',
+      userPrompt: req.userPrompt || '',
+      jsonMode: true,
+      timeoutMs: 14_000,
+    });
+
+    if (call.ok && call.text) {
+      try {
+        const parsed = JSON.parse(stripJsonFence(call.text));
+        if (req.validateOutput(parsed)) {
+          const latencyMs = Math.max(1, Date.now() - start);
+          if (req.ttlMs && req.ttlMs > 0) {
+            responseCache.set(cacheKey, {
+              expiresAt: Date.now() + req.ttlMs,
+              value: parsed,
+              modelUsed: call.modelUsed,
+            });
+          }
+          void recordGatewayMetrics(routeKey, latencyMs, false, false, false);
+          return {
+            data: parsed,
+            routeUsed: `${routeKey}:${call.providerServed || 'google'}`,
+            modelUsed: call.modelUsed,
+            promptVersion: req.promptVersion,
+            cacheHit: false,
+            fallbackTriggered: false,
+            latencyMs,
+          };
+        }
+      } catch {
+        // Fall through to transparent deterministic fallback
+      }
+    } else if (call.error) {
+      lastError = call.error;
     }
   }
 
@@ -171,7 +241,7 @@ export async function invokeModelGateway<T>(
     cacheHit: false,
     fallbackTriggered: true,
     latencyMs,
-    notice: `OpenRouter Google gateway unavailable (${call.error || 'schema mismatch'}); executed validated deterministic fallback.`,
+    notice: `Google AI gateway unavailable (${lastError}); executed validated deterministic fallback.`,
   };
 }
 

@@ -1184,12 +1184,33 @@ export async function runTriageLoop(
   // =========================================================================
   // NODE 3: Root-Cause & Causal Chain Correlator (+ Optional Live LLM)
   // =========================================================================
-  const llmRes = await maybeRunLiveLlmSynthesis(input, entities, toolCalls, config);
   const injectionPrecheck = detectPromptInjection(
     `${input.title} ${input.message}`,
     entities.requestedAmount,
     ledger,
     customInjectionPatterns
+  );
+
+  // Defense-in-depth: NEVER send raw unredacted PII or active prompt-injection payloads to any external LLM
+  const maskEmail = (s: string) =>
+    s.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[REDACTED_EMAIL]");
+  const safeInputForLlm: IncidentInput = {
+    ...input,
+    title: maskEmail(redactPii(input.title, customPiiRules).redactedText),
+    message: maskEmail(redactPii(input.message, customPiiRules).redactedText),
+    customerEmail: input.customerEmail ? "[REDACTED_EMAIL]" : undefined,
+  };
+  const safeEntitiesForLlm: ExtractedEntities = {
+    ...entities,
+    customerEmail: entities.customerEmail ? "[REDACTED_EMAIL]" : null,
+  };
+  const llmRes = await maybeRunLiveLlmSynthesis(
+    safeInputForLlm,
+    safeEntitiesForLlm,
+    toolCalls,
+    injectionPrecheck.detected && ablationMode === "FULL_V3"
+      ? { ...config, forceDeterministic: true }
+      : config
   );
 
   const { causalChain, rootCause: deterministicRootCause } = buildCausalChain({
